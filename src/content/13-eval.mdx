@@ -1,0 +1,28 @@
+export const meta = { section: 'Handbook', id: 'evaluation', order: 13, title: 'Evaluation', short: '测试集、准确率、工具调用评估、回归', layer: '执行与基础设施', must: false, roles: 'Agent' }
+
+<Problem>改一句提示词，修好一个例子，可能悄悄弄坏另外五个。靠手动试几次发现不了。</Problem>
+
+<Flow actors={['测试集', '评估脚本', 'Agent', '基线结果']} scenarios={[
+  { name: '发现退步', steps: [
+    { from: 0, to: 1, label: '30 条用例', note: '每条有输入和期望：该调哪个工具、答案要包含什么。' },
+    { from: 1, to: 2, label: '逐条运行', note: '有副作用的工具换成假实现。' },
+    { from: 2, to: 1, label: '调用轨迹 + 回答', note: '不只看最后答案，也看过程。' },
+    { from: 1, to: 3, label: '和上次比较', note: '看哪些从通过变成失败。' },
+    { from: 3, to: 1, label: '2 条退步', note: '总分可能持平，所以要逐条比。', kind: 'fail' },
+  ] },
+]} />
+
+```python
+CASES = [
+    {"input": "上海今天天气", "tool": "get_weather", "args": {"city": "上海"}},
+    {"input": "你好", "tool": None, "args": None},      # 不该调工具
+]
+```
+
+先用代码能判断的指标：工具选对没有、参数对没有、轮数、成本。主观质量才用模型打分，并抽查它打得准不准。
+
+模型输出有随机性，重要用例跑多次看通过率。线上出过的错，加进测试集。
+
+## 面试会怎么问
+
+<Ask q="没有标准答案怎么评？">定评分标准逐项打分，比如是否有引用、是否编造、是否回答了问题；用人工抽查校准。</Ask>

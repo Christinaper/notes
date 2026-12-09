@@ -1,0 +1,46 @@
+export const meta = { section: 'Handbook', id: 'fastapi', order: 2, title: 'FastAPI', short: 'REST API、Pydantic、依赖注入、中间件', layer: '后端', must: true, roles: 'Backend' }
+
+<Problem>每个接口都要校验参数、认人、开数据库连接。各写各的，迟早漏掉一个。</Problem>
+
+<Flow actors={['客户端', '中间件', '依赖 / 校验', '路由函数']} scenarios={[
+  { name: '正常请求', steps: [
+    { from: 0, to: 1, label: 'POST /tasks', note: '中间件最先拿到请求：生成 request_id，开始计时。' },
+    { from: 1, to: 2, label: '解析', note: 'Depends 取当前用户和数据库会话，Pydantic 校验请求体。' },
+    { from: 2, to: 3, label: '干净的对象', note: '到路由函数时，参数已经是可信类型。' },
+    { from: 3, to: 1, label: '返回模型', note: 'response_model 过滤掉不该暴露的字段。', kind: 'ok' },
+    { from: 1, to: 0, label: '201 + 耗时日志', note: '中间件在回程记录状态码和耗时。', kind: 'ok' },
+  ] },
+  { name: '参数错误', steps: [
+    { from: 0, to: 1, label: 'title 缺失', note: '请求照常进入。' },
+    { from: 1, to: 2, label: '解析', note: 'Pydantic 发现字段缺失。' },
+    { from: 2, to: 0, label: '422', note: '路由函数根本没有执行。', kind: 'fail' },
+  ] },
+]} />
+
+```python
+from typing import Annotated
+from fastapi import Depends, FastAPI
+from pydantic import BaseModel, Field
+
+app = FastAPI()
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+class TaskOut(TaskIn):
+    id: int
+
+def current_user() -> str:          # 先写假的，认证页换成真的
+    return "demo"
+
+@app.post("/tasks", response_model=TaskOut, status_code=201)
+async def create_task(body: TaskIn, user: Annotated[str, Depends(current_user)]):
+    return TaskOut(id=1, title=body.title)
+```
+
+**依赖注入**就是“函数声明自己需要什么，框架负责给”。测试时用 `app.dependency_overrides` 换成假实现。
+
+## 面试会怎么问
+
+<Ask q="中间件和依赖有什么区别？">中间件包住所有请求，适合日志、CORS、request_id。依赖按路由声明，能拿到解析后的参数并返回值给路由，适合认证和数据库会话。</Ask>
+<Ask q="PUT、PATCH、POST 哪些是幂等的？">PUT 是幂等的；POST 不是；PATCH 不保证。需要让 POST 安全重试时用幂等键。</Ask>

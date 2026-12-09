@@ -1,0 +1,45 @@
+export const meta = { section: 'Harness', id: 'harness-map', order: 1, title: '全景：先看循环，再看护栏', short: 'harness 的核心是一个 for 循环，其余都是在循环的某个位置加的一层' }
+
+<Problem>harness.py 有 354 行，第一次读会觉得多。<strong>核心只有一个循环</strong>，其余是围绕它加的护栏。按顺序一层一层加，每加一层都能单独验证。</Problem>
+
+<Flow
+  actors={['harness（你的代码）', '模型', 'bash']}
+  scenarios={[{ name: 'main() 里的一圈', steps: [
+    { from: 0, to: 1, label: 'messages + tools', note: '把整段历史和工具说明发给模型。每一轮都整段重发，模型自己不记事。' },
+    { from: 1, to: 0, label: 'tool_calls: bash(command)', note: '模型只提出“我想执行这条命令”，它碰不到你的电脑。', kind: 'wait' },
+    { from: 0, to: 0, label: '确认 + 先记日志', note: '权限闸门和日志都是普通代码，模型无法说服它们。（v2 加入）' },
+    { from: 0, to: 2, label: '执行', note: '带超时，杀整个进程组；可选放进沙箱。' },
+    { from: 2, to: 0, label: 'stdout / stderr', note: '失败、超时也只是文本，不抛异常。' },
+    { from: 0, to: 0, label: '截断 + 记完整日志', note: '回传给模型的可能被截断，日志里保留全文。（上下文管理）' },
+    { from: 0, to: 1, label: 'role=tool 的结果', note: '放回 messages，进入下一轮。', kind: 'ok' },
+    { from: 1, to: 0, label: '没有 tool_calls', note: '模型认为做完了，循环结束。', kind: 'ok' },
+  ] }]}
+/>
+
+```text
+messages = [system, user]
+for step in range(MAX_STEPS):
+    resp = 模型(messages, tools)
+    messages.append(resp)
+    if 没有 tool_calls: 结束
+    for call in tool_calls:
+        执行，把结果 append 到 messages
+```
+
+## 从 0 搭的顺序
+
+| 层 | 加在循环的哪里 | 解决什么问题 | harness.py 位置 | 怎么验证 |
+|---|---|---|---|---|
+| 最小循环 | 整个 for | 让模型能做事 | main，239–349 | 让它创建 hello.py 并运行 |
+| 权限层 | 执行之前 | 模型不该直接拿到你的 shell | ask_permission，143–152 | 拒绝一条命令，看它是否换思路 |
+| 记录层 | 执行前后 | 模型的总结不等于事实 | log 101–105，print_report 129–140 | 把模型的总结和 harness 记录对照 |
+| 健壮性 | run_bash 内 | 超时、坏参数不能让程序崩 | run_bash，209–236 | 让它运行 sleep 100 |
+| 上下文管理 | 结果放回之前 | 每轮重发历史，长输出很贵 | usage_of 108–115，clip 118–126 | 用 HARNESS_MAX_OUTPUT 做对照 |
+| 沙箱 | 启动进程时 | 放行错了也要有损失上限 | build_argv，175–206 | 在沙箱里读 ~/.ssh，应当“不存在” |
+
+后面几页按这个顺序走：[v1](#harness-v1) → [v2](#harness-v2) → [上下文](#harness-context) → [沙箱](#harness-sandbox) → [main() 逐段读](#harness-read)。v1 和 v2 是我按你文件的结构拆出来的两个可单独运行的版本，行号对得上 harness.py 的原文件。
+
+## 面试会怎么问
+
+<Ask q="harness 和 agent 框架是什么关系？">框架通常把这个循环、工具注册、状态保存封装好。自己写过一遍，才说得清框架替你做了什么、哪里会出问题。</Ask>
+<Ask q="为什么权限检查要写在代码里，不写在提示词里？">提示词是对模型的请求，模型可以不听，也可能被网页里的恶意文字说服。代码里的检查不经过模型，模型改变不了它。</Ask>

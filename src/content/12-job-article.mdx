@@ -1,0 +1,28 @@
+export const meta = { section: 'Job Search', id: 'job-article', order: 3, title: '9 月那篇文章还适用吗', short: '直接关系不大，三个概念值得借；具体产品名可能已经变了' }
+
+<Problem><strong>结论：它讲的不是 agent 架构，不改变你的技术栈。</strong>它讲的是企业怎么组织 AI 驱动的代码迁移，规模、角色和你的个人项目都不同。可借的是方法，不是工具。</Problem>
+
+## 文章是什么
+
+[How to prepare for AI-driven code modernization projects](https://claude.com/blog/how-to-prepare-for-ai-driven-code-modernization-projects) 发表于 2026 年 9 月 23 日，作者是 Anthropic 的两位 forward deployed engineer。主旨是：agent 可以在几个月内完成迁移，但变更管理、评审和审批决定实际速度。
+
+它提出六步：定义目标、定义 certificate（机器可检查的通过条件）、定晋级规则（按影响范围和 agent 把握程度分级人工评审）、准备前提条件、搭 agent 工作流、分批运行。
+
+## 哪些能借
+
+| 文章里的概念 | 对应手册页面 | 你怎么用 |
+|---|---|---|
+| certificate：每个改动必须通过的机器检查 | [Evaluation](#evaluation)、[部署](#deployment) | 评估集加 CI，作为“算完成”的标准 |
+| 晋级规则：按风险分级人工评审 | [Workflow 与人工审批](#workflow) | 高风险动作停下来等人，其余自动 |
+| 最小权限、不给生产密钥、从 PR 能追溯到过程记录 | [Agent 安全](#security)、[可观测性](#observability) | 工具只读，日志里能还原每一步 |
+| 先在小范围试跑再扩大 | [项目：求职流水线](#job-project) | 先用 3 个 JD 走通 |
+
+## 哪些不适用，或可能过时
+
+- 文章围绕 Claude Code、code modernization 插件、dynamic workflows、子 agent 并行。这些是具体产品，名字和用法会变。你的项目用 DeepSeek 加自己写的循环，用不上它们。
+- 大规模迁移的组织问题，比如代码冻结、团队签字、领域专家的时间分配，对个人项目没有对应物。
+- 我读到的是文章页面的缓存副本（抓取时间 2026 年 9 月）。如果要在面试里引用具体产品功能，先看一眼官方最新文档。
+
+## 面试会怎么问
+
+<Ask q="你的项目怎么保证 agent 的输出可信？">三层：输入不可信所以抽取阶段不给工具；输出用 Pydantic 校验并要求引用证据；关键动作停在人工确认。再加评估集防止改动让质量退步。</Ask>

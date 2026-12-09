@@ -1,0 +1,55 @@
+export const meta = { section: 'Handbook', id: 'python', order: 1, title: 'Python', short: '类型标注、异步、异常处理、模块设计', layer: '后端', must: true, roles: 'Backend / Agent' }
+
+<Problem>Agent 大部分时间在等网络：等模型、等工具、等数据库。写成同步代码，一个人在等，其他人全排队。</Problem>
+
+<Flow actors={['请求 A', '事件循环', '请求 B']} scenarios={[
+  { name: 'await（正确）', steps: [
+    { from: 0, to: 1, label: 'await 调模型', note: 'A 遇到 await，交出控制权。' , kind: 'wait'},
+    { from: 2, to: 1, label: '进来了', note: '事件循环空着，立刻处理 B。' },
+    { from: 1, to: 2, label: 'B 先返回', note: 'B 不需要等 A。', kind: 'ok' },
+    { from: 1, to: 0, label: '结果到了，继续 A', note: '模型回复后，A 从 await 那一行接着执行。', kind: 'ok' },
+  ] },
+  { name: '同步调用卡住', steps: [
+    { from: 0, to: 1, label: 'time.sleep / requests', note: '在 async 函数里调用阻塞代码，控制权不会交出来。', kind: 'fail' },
+    { from: 2, to: 1, label: '进来了，但没人理', note: '只有一个线程，B 只能干等。', kind: 'fail' },
+    { from: 1, to: 0, label: 'A 终于结束', note: 'A 完成后事件循环才空出来。', kind: 'wait' },
+    { from: 1, to: 2, label: 'B 现在才开始', note: '改法：换异步库（httpx），或用 asyncio.to_thread 包住阻塞调用。' },
+  ] },
+]} />
+
+## 用 TypeScript 对照
+
+| 你熟悉的 TS | Python | 差别 |
+|---|---|---|
+| `interface User` | `class User(BaseModel)` / `TypedDict` | Python 类型标注运行时默认不检查，Pydantic 才会检查 |
+| `string \| null` | `str \| None` | 写法几乎一样 |
+| `Promise.all` | `asyncio.gather` 或 `TaskGroup` | 协程不 await 就根本不会运行 |
+| `try / catch` | `try / except 具体异常` | 不要裸写 `except:` |
+| `import { x } from './a'` | `from app.a import x` | 按包路径导入，不按文件相对路径 |
+
+```python
+import asyncio
+
+class ToolError(Exception):
+    """工具失败：可以把原因告诉模型，让它换个做法"""
+
+async def fetch(name: str) -> str:
+    await asyncio.sleep(1)          # 模拟网络等待
+    return f"{name} ok"
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout(3):
+            print(await asyncio.gather(fetch("a"), fetch("b")))  # 约 1 秒，不是 2 秒
+    except TimeoutError as e:
+        raise ToolError("上游超时") from e   # from e 保留原始原因
+
+asyncio.run(main())
+```
+
+模块怎么分：`api/`（接口）、`services/`（业务）、`agent/`（循环和工具）、`db/`（数据）。依赖方向只能从上往下。
+
+## 面试会怎么问
+
+<Ask q="async def 里直接用 requests.get 会怎样？">会阻塞整个事件循环，这段时间同一进程里的其他请求都不动。换 httpx.AsyncClient，或 await asyncio.to_thread(...)。</Ask>
+<Ask q="类型标注在运行时有用吗？">解释器本身不检查。mypy/pyright 在运行前检查；Pydantic、FastAPI 读取标注在运行时做校验。</Ask>

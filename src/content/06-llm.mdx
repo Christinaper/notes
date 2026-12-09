@@ -1,0 +1,44 @@
+export const meta = { section: 'Handbook', id: 'llm', order: 6, title: 'LLM API', short: '接入、流式输出、结构化输出', layer: '模型层', must: true, roles: 'LLM Application' }
+
+<Problem>模型返回慢、格式不一定对、按 token 收费。三件事都得在代码里处理。</Problem>
+
+<Flow actors={['浏览器', 'FastAPI', 'DeepSeek']} scenarios={[
+  { name: '流式', steps: [
+    { from: 0, to: 1, label: '提问', note: 'API key 只在后端，浏览器永远拿不到。' },
+    { from: 1, to: 2, label: 'stream=True', note: '要求边生成边返回。' },
+    { from: 2, to: 1, label: '增量片段', note: '一小段一小段到达。' },
+    { from: 1, to: 0, label: 'SSE 转发', note: '用户很快看到第一个字。', kind: 'ok' },
+    { from: 1, to: 1, label: '拼接并落库', note: '结束后保存全文和用量。', kind: 'ok' },
+  ] },
+  { name: '结构化输出', steps: [
+    { from: 1, to: 2, label: '要求返回 JSON', note: '开 JSON 模式，并在提示词里写明字段。' },
+    { from: 2, to: 1, label: '字段类型错了', note: '合法 JSON 不代表符合你的结构。', kind: 'fail' },
+    { from: 1, to: 2, label: '附上错误再问', note: 'Pydantic 校验失败后带着错误信息重试，限制次数。', kind: 'wait' },
+    { from: 2, to: 1, label: '通过校验', note: '之后的业务代码只接触校验过的对象。', kind: 'ok' },
+  ] },
+]} />
+
+```python
+import os
+from openai import AsyncOpenAI   # DeepSeek 兼容 OpenAI 接口
+
+client = AsyncOpenAI(api_key=os.environ["DEEPSEEK_API_KEY"],
+                     base_url="https://api.deepseek.com")
+
+async def stream(prompt: str):
+    res = await client.chat.completions.create(
+        model="deepseek-v4-flash",     # 难任务换 deepseek-v4-pro
+        messages=[{"role": "user", "content": prompt}],
+        stream=True,
+    )
+    async for chunk in res:
+        if chunk.choices and chunk.choices[0].delta.content:
+            yield chunk.choices[0].delta.content
+```
+
+旧名字 `deepseek-chat`、`deepseek-reasoner` 已在 2026-07-24 停用（[官方公告](https://api-docs.deepseek.com/news/news260424.md)），网上旧教程照抄会报错。
+
+## 面试会怎么问
+
+<Ask q="API 是有状态的吗？它记得上一轮吗？">Chat Completions 不记得。每次都要把历史消息完整发过去，所以对话越长越贵。</Ask>
+<Ask q="上下文太长怎么办？">截断旧消息、摘要历史、大的工具结果只留要点或改成按需读取。</Ask>

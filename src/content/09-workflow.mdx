@@ -1,0 +1,37 @@
+export const meta = { section: 'Handbook', id: 'workflow', order: 9, title: 'Workflow 与人工审批', short: '多步骤任务、条件分支、Human-in-the-loop', layer: 'Agent 运行时', must: false, roles: 'Agent' }
+
+<Problem>发邮件、删数据这类动作做了就收不回。流程要能停下来等人，几小时后再接着走。</Problem>
+
+<Flow actors={['Worker', '任务状态', '审批人']} scenarios={[
+  { name: '批准', steps: [
+    { from: 0, to: 1, label: 'running', note: '执行低风险步骤。' },
+    { from: 0, to: 1, label: 'waiting_approval', note: '保存要执行的工具和参数，然后 Worker 结束这次执行。不要用 sleep 干等。', kind: 'wait' },
+    { from: 2, to: 1, label: 'approved', note: '记录谁在什么时间批准了哪组参数。', kind: 'ok' },
+    { from: 1, to: 0, label: '重新入队', note: '任意一个 Worker 都能从保存的状态继续。' },
+    { from: 0, to: 1, label: 'done', note: '执行的参数必须和批准时看到的一致。', kind: 'ok' },
+  ] },
+  { name: '拒绝', steps: [
+    { from: 0, to: 1, label: 'waiting_approval', note: '同样停下。', kind: 'wait' },
+    { from: 2, to: 1, label: 'rejected + 理由', note: '拒绝也是一种正常结果。', kind: 'fail' },
+    { from: 1, to: 0, label: '理由交给模型', note: '模型可以改方案，或者结束任务。' },
+  ] },
+]} />
+
+状态机把“允许怎么跳”写死：
+
+```python
+ALLOWED = {
+    "pending": {"running", "cancelled"},
+    "running": {"waiting_approval", "done", "failed", "cancelled"},
+    "waiting_approval": {"running", "cancelled"},
+}
+```
+
+更新时带条件，防止两个人同时批准导致执行两次：
+`UPDATE tasks SET status='running' WHERE id=:id AND status='waiting_approval'`，影响行数为 0 就说明别人已经处理了。
+
+第一版用状态字段加后台任务就够。步骤和分支多到难维护时，再看 LangGraph。
+
+## 面试会怎么问
+
+<Ask q="Workflow 和 Agent 的区别？">Workflow 的路径由代码决定；Agent 的路径由模型决定。能用固定流程解决的，用 Workflow 更便宜也更稳。</Ask>

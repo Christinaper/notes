@@ -1,0 +1,32 @@
+import full from './code/harness_full.py?raw'
+export const meta = { section: 'Harness', id: 'harness-read', order: 6, title: 'main() 逐段读', short: '把完整的 harness.py 里最长的函数拆成 13 段' }
+
+<Problem>前面几页是一层一层加。这页把它们放回原位：<strong>看 main() 里每一层插在循环的哪个位置</strong>。</Problem>
+
+<Walk code={full} show={[239, 350]} steps={[
+  { at: [240, 244], title: '沙箱自检', note: '开了沙箱就先自检，不可用直接退出。' },
+  { at: [245, 250], title: '客户端和第一条日志', note: '创建客户端，建 logs 目录，每次运行一个 jsonl 文件。第一条记录把本次的实验条件都写进去，事后才能对得上。' },
+  { at: [251, 256], title: '提示实验条件', note: '只有改了默认开关才打印，默认运行时界面保持干净。' },
+  { at: [258, 261], title: '初始 messages', note: 'system 和 user 两条。' },
+  { at: [263, 273], title: '循环和调用模型', note: 'try 包住整个循环，是为了最后的 finally。注释里写了：V4 默认开启思考模式，而思考模式下的工具循环要求回传 reasoning_content，所以先关掉，之后单独作为一步打开。' },
+  { at: [275, 280], title: '量 token', note: '每轮打印并累计。' },
+  { at: [282, 292], title: '记录模型这一轮', note: '把回复原样放进历史并写日志，下一轮模型才“记得”自己做过什么。' },
+  { at: [294, 297], title: '终止', note: '没有 tool_calls 就是做完了。' },
+  { at: [299, 313], title: '坏参数', note: '参数格式不对时，作为观察回传，让模型重来。' },
+  { at: [315, 322], title: '权限闸门和先记后做', note: 'ONLY_CMD 是实验用的硬约束：不是指定命令，由代码直接拒绝，不问人也不经过模型。然后登记命令并写日志，再执行。' },
+  { at: [323, 331], title: '执行或拒绝', note: '放行就执行；拒绝就生成 denied 观察。两种实验里的拒绝，措辞不同，目的相同：让模型换路。' },
+  { at: [333, 345], title: '截断、记完整日志、回传', note: '模型看到截断版，日志留完整版，屏幕只显示 500 字符。' },
+  { at: [347, 349], title: '收尾', note: '到达轮数上限就强制停止。finally 保证正常结束、上限、Ctrl+C、意外崩溃都会打印 harness 自己的记录。' },
+]} />
+
+## 读完以后的自测
+
+<Ask q="去掉最后的 finally，会少什么？">按 Ctrl+C 或程序崩溃时，不会打印“实际执行了哪些命令”。这份记录是 harness 自己的，可以和模型的总结对照，所以最需要在异常时出现。</Ask>
+<Ask q="为什么把模型的 content 写成 msg.content or 空字符串？">带 tool_calls 的回复，content 常常是 None。直接放进历史会让下一次请求格式不对。</Ask>
+<Ask q="如果要加第二个工具，要改哪几处？">TOOLS 里加说明；循环里按 function.name 分发到对应函数；参数校验和权限规则都要跟着加。这时候手写 if 就不够了，可以参考 Tool Calling 那页的注册表。</Ask>
+
+## 练习
+
+1. 加一个只读的 `read_file` 工具，路径必须在工作目录内。
+2. 把 usage 乘上单价，结束时打印这次运行的费用估算（价格放配置，不要写死）。
+3. 打开思考模式，处理 reasoning_content 的回传。

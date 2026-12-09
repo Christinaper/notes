@@ -1,0 +1,33 @@
+export const meta = { section: 'Handbook', id: 'rag', order: 12, title: 'RAG', short: '切块、Embedding、检索、重排、pgvector', layer: '模型层', must: false, roles: 'LLM Application' }
+
+<Problem>模型不知道你的文档，全文塞进去又太贵。先找出相关的几段，再让它回答。</Problem>
+
+<Flow actors={['文档 / 用户', '你的服务', 'Embedding 模型', 'pgvector']} scenarios={[
+  { name: '入库（离线）', steps: [
+    { from: 0, to: 1, label: '上传文档', note: '解析成纯文本，保留标题和页码。' },
+    { from: 1, to: 1, label: '切块', note: '按段落和标题切，块之间留少量重叠。' },
+    { from: 1, to: 2, label: '每块转向量', note: '含义相近的文字，向量距离近。' },
+    { from: 1, to: 3, label: '向量 + 原文 + 出处', note: '出处用于回答时给引用。', kind: 'ok' },
+  ] },
+  { name: '提问（在线）', steps: [
+    { from: 0, to: 1, label: '提问', note: '用户的问题。' },
+    { from: 1, to: 2, label: '问题转向量', note: '必须和入库用同一个模型。' },
+    { from: 1, to: 3, label: '取前 20 段', note: '先多召回一些；查询要按用户权限过滤。' },
+    { from: 1, to: 1, label: '重排取前 5', note: '重排模型逐对打分，更准但更慢。' },
+    { from: 1, to: 0, label: '带引用的回答', note: '把 5 段放进提示词交给 DeepSeek 生成；找不到依据就说不知道。', kind: 'ok' },
+  ] },
+]} />
+
+```sql
+SELECT content, source FROM chunks
+WHERE owner_id = :me
+ORDER BY embedding <=> :query_vec   -- 余弦距离
+LIMIT 20;
+```
+
+Embedding 要单独选一个模型或服务（可以本地跑开源模型），别默认聊天 API 一定提供。
+
+## 面试会怎么问
+
+<Ask q="回答错了，怎么判断是检索问题还是生成问题？">看召回的段落里有没有正确答案。没有就是检索问题（切块、模型、召回数量）；有但答错就是生成问题（提示词、上下文干扰）。</Ask>
+<Ask q="只用向量检索有什么短板？">对编号、专有名词这类精确匹配较弱。可以和关键词全文检索混合。</Ask>

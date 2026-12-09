@@ -1,0 +1,51 @@
+export const meta = { section: 'Handbook', id: 'agent-loop', order: 8, title: 'Agent Loop', short: '多轮调用、状态管理、终止条件', layer: 'Agent 运行时', must: true, roles: 'Agent' }
+
+<Problem>一次调用只能走一步。循环让模型看到结果后决定下一步；终止条件保证它停得下来。</Problem>
+
+<Flow actors={['循环', '模型', '工具', '状态存储']} scenarios={[
+  { name: '两轮后完成', steps: [
+    { from: 0, to: 1, label: '第 1 轮', note: '发送历史和工具清单。' },
+    { from: 1, to: 0, label: '要调 search', note: '有 tool_call，循环继续。', kind: 'wait' },
+    { from: 0, to: 2, label: '执行', note: '运行时执行工具。' },
+    { from: 0, to: 3, label: '保存消息', note: '每一步都落库，崩溃后能从这里接上。' },
+    { from: 0, to: 1, label: '第 2 轮', note: '历史里多了工具结果。' },
+    { from: 1, to: 0, label: '直接回答', note: '没有 tool_call，正常结束。', kind: 'ok' },
+  ] },
+  { name: '打转时刹车', steps: [
+    { from: 1, to: 0, label: '又调 search', note: '同样的工具、同样的参数。', kind: 'wait' },
+    { from: 0, to: 2, label: '还是失败', note: '结果没有变化。', kind: 'fail' },
+    { from: 1, to: 0, label: '又调 search', note: '模型没有换思路。', kind: 'wait' },
+    { from: 0, to: 3, label: '超过上限，标记失败', note: '最大轮数、总超时、token 预算，任何一个超了就停。', kind: 'fail' },
+  ] },
+]} />
+
+```python
+async def run_agent(messages: list, max_turns: int = 8) -> str:
+    for _ in range(max_turns):
+        res = await client.chat.completions.create(
+            model="deepseek-v4-flash", messages=messages, tools=TOOLS)
+        msg = res.choices[0].message
+        messages.append(msg.model_dump(exclude_none=True))  # 整条放回
+        if not msg.tool_calls:
+            return msg.content or ""
+        for call in msg.tool_calls:
+            out = run_tool(call.function.name, call.function.arguments)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": out})
+    raise RuntimeError("超过最大轮数")
+```
+
+## 接 PI Agent 的位置
+
+[PI 的 SDK 是 TypeScript 写的](https://docs.pi.dev/latest/sdk)，跑在 Node 或 Bun 里，Python 不能直接 import。两种接法：
+
+| 接法 | 做法 | 代价 |
+|---|---|---|
+| 子进程 | Python 启动 `pi --mode rpc`，用 stdin/stdout 传 JSON 行 | 要管进程生命周期和协议解析 |
+| Node 小服务 | 用 SDK 写个服务，FastAPI 用 HTTP 调它 | 多一个要部署的服务 |
+
+建议先把上面的手写循环跑通，再接 PI。面试问“循环里发生了什么”时，你答得出来。PI 面向写代码，自带读写文件和执行命令的工具，接到网页后端前要先限制工具并放进沙箱。
+
+## 面试会怎么问
+
+<Ask q="终止条件有哪些？">模型不再请求工具、达到最大轮数、超时、预算用完、用户取消、遇到不可恢复的错误。</Ask>
+<Ask q="状态应该存在哪？">持久化到数据库。内存只是缓存，进程重启就没了。</Ask>

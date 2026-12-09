@@ -1,0 +1,32 @@
+export const meta = { section: 'Handbook', id: 'reliability', order: 10, title: '可靠性', short: 'Timeout、Retry、幂等、错误恢复', layer: '执行与基础设施', must: true, roles: 'Backend / Agent' }
+
+<Problem>超时之后你不知道对方到底做没做。直接重试，可能发两次邮件、扣两次款。</Problem>
+
+<Flow actors={['你的服务', '支付 / 邮件服务']} scenarios={[
+  { name: '没有幂等键', steps: [
+    { from: 0, to: 1, label: '发送', note: '对方收到并执行了。' },
+    { from: 1, to: 0, label: '响应丢失', note: '你只看到超时。', kind: 'fail' },
+    { from: 0, to: 1, label: '重试', note: '对方认为这是一个新请求。', kind: 'wait' },
+    { from: 1, to: 1, label: '又执行一次', note: '用户收到两封。', kind: 'fail' },
+  ] },
+  { name: '带幂等键', steps: [
+    { from: 0, to: 1, label: '发送 key=abc', note: '同一个业务动作固定用同一个 key。' },
+    { from: 1, to: 0, label: '响应丢失', note: '照样超时。', kind: 'fail' },
+    { from: 0, to: 1, label: '重试 key=abc', note: '带上原来的 key。', kind: 'wait' },
+    { from: 1, to: 0, label: '返回上次结果', note: '对方认出这个 key，不再执行。前提是对方支持，或你自己用唯一约束实现。', kind: 'ok' },
+  ] },
+]} />
+
+| 错误 | 要重试吗 |
+|---|---|
+| 超时、连接重置、502、503 | 重试，指数退避加随机抖动 |
+| 429 限流 | 等一会再试，按服务端给的时间 |
+| 400、401、403、422 | 不重试，重试结果一样 |
+
+很多 SDK 自带重试。外面再套一层，次数会相乘，要先查清楚。
+
+**错误恢复**：服务启动时扫描长时间停在 `running` 的任务，根据已保存的事件决定续跑还是标记失败。
+
+## 面试会怎么问
+
+<Ask q="为什么退避要加抖动？">否则大量客户端在同一时刻一起重试，把刚恢复的服务再次打垮。</Ask>

@@ -1,0 +1,33 @@
+export const meta = { section: 'Handbook', id: 'auth', order: 4, title: '认证与权限', short: 'JWT / Session、RBAC、权限校验', layer: '后端', must: true, roles: 'Backend' }
+
+<Problem>认证回答“你是谁”，授权回答“你能不能动这条数据”。两个都要查，缺一个就是漏洞。</Problem>
+
+<Flow actors={['浏览器', 'FastAPI', '数据库']} scenarios={[
+  { name: '访问自己的任务', steps: [
+    { from: 0, to: 1, label: '登录', note: '密码只和哈希值比对（argon2 / bcrypt），从不存明文。' },
+    { from: 1, to: 0, label: 'HttpOnly Cookie', note: 'JS 读不到它，降低被脚本偷走的风险；同时要防 CSRF。' },
+    { from: 0, to: 1, label: 'GET /tasks/7', note: '浏览器自动带上 Cookie。' },
+    { from: 1, to: 2, label: 'id=7 且 owner=我', note: '查询条件里直接带上归属。', kind: 'ok' },
+    { from: 1, to: 0, label: '200', note: '身份和归属都对。', kind: 'ok' },
+  ] },
+  { name: '改 URL 偷看别人', steps: [
+    { from: 0, to: 1, label: 'GET /tasks/8', note: '登录是有效的，但 8 号是别人的。' },
+    { from: 1, to: 2, label: 'id=8 且 owner=我', note: '查不到任何行。', kind: 'fail' },
+    { from: 1, to: 0, label: '404', note: '这类漏洞叫 IDOR。只检查“登录了没有”就会中招。', kind: 'fail' },
+  ] },
+]} />
+
+| | Session | JWT |
+|---|---|---|
+| 状态在哪 | 服务器存会话 | 信息签名后放在令牌里 |
+| 立即注销 | 删记录即可 | 难，要短有效期或黑名单 |
+| 适合 | 自己的网页应用 | 多服务、给其他客户端用 |
+
+这个项目用 Session 就够。JWT 学会原理：内容只是签名，**没有加密**，别放敏感信息。
+
+**RBAC**：权限挂在角色上，用户挂角色。例如 `viewer` 只读，`member` 能建任务，`admin` 能批准高风险工具。
+
+## 面试会怎么问
+
+<Ask q="401 和 403 的区别？">401 是没认证成功；403 是知道你是谁，但不允许。</Ask>
+<Ask q="Agent 调工具时用谁的权限？">用发起任务的那个用户的权限，在服务端检查。不能让模型的输出决定权限。</Ask>

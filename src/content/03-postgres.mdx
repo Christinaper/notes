@@ -1,0 +1,51 @@
+export const meta = { section: 'Handbook', id: 'postgres', order: 3, title: 'PostgreSQL 与 SQLAlchemy', short: '表关系、索引、事务、JSONB、Alembic', layer: '数据层', must: true, roles: 'Backend' }
+
+<Problem>任务状态、会话、工具调用记录必须在进程重启后还在，而且不能写一半。</Problem>
+
+<Flow actors={['服务', '事务', 'tasks 表', 'events 表']} scenarios={[
+  { name: '提交', steps: [
+    { from: 0, to: 1, label: 'BEGIN', note: '两处改动要么都成功，要么都不发生。' },
+    { from: 1, to: 2, label: '状态改为 done', note: '此时别的连接还看不到。' },
+    { from: 1, to: 3, label: '插入完成事件', note: '同一个事务里写审计记录。' },
+    { from: 1, to: 0, label: 'COMMIT', note: '两条改动同时生效。', kind: 'ok' },
+  ] },
+  { name: '中途失败', steps: [
+    { from: 0, to: 1, label: 'BEGIN', note: '开始事务。' },
+    { from: 1, to: 2, label: '状态改为 done', note: '第一步成功。' },
+    { from: 1, to: 3, label: '插入报错', note: '第二步违反约束。', kind: 'fail' },
+    { from: 1, to: 0, label: 'ROLLBACK', note: '任务状态也退回原样，不会出现“完成了但没记录”。', kind: 'fail' },
+  ] },
+]} />
+
+## 这个项目的表
+
+| 表 | 关键列 | 关系和索引 |
+|---|---|---|
+| `users` | id, email（唯一）, role | |
+| `tasks` | id, user_id, status, state JSONB | 属于 user；索引 `(user_id, created_at)` |
+| `events` | id, task_id, type, payload JSONB | 属于 task；索引 `(task_id, id)` |
+
+**索引**是用写入速度和空间换查询速度，建在 `WHERE`、`JOIN`、`ORDER BY` 常用的列上。用 `EXPLAIN ANALYZE` 确认它被用到。
+
+**JSONB** 放结构会变的东西（工具参数、模型原始返回）。要过滤和关联的字段，老实建列。
+
+```python
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(default="pending")
+
+async with session.begin():      # 出异常自动回滚
+    task.status = "done"
+    session.add(Event(task_id=task.id, type="done"))
+```
+
+**Alembic** 是表结构的 git：改模型后 `alembic revision --autogenerate`，检查生成的脚本，再 `alembic upgrade head`。
+
+SQLite 起步可以，但它同一时间只允许一个写入者，也没有 pgvector。做到任务队列或 RAG 时换 PostgreSQL。
+
+## 面试会怎么问
+
+<Ask q="什么是 N+1 查询？">查 1 次列表，再为每一行查 1 次关联数据。SQLAlchemy 里用 selectinload 一次取回。</Ask>
+<Ask q="联合索引 (user_id, created_at) 能加速只按 created_at 查询吗？">一般用不好。B-tree 联合索引最适合从最左列开始的条件。</Ask>

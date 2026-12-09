@@ -1,0 +1,39 @@
+export const meta = { section: 'Handbook', id: 'deployment', order: 15, title: '部署', short: 'Docker、Linux、Nginx、CI/CD', layer: '执行与基础设施', must: true, roles: 'Backend' }
+
+<Problem>“我电脑上能跑”不算交付。要能一条命令在别的机器上起来，改动推上去能自动检查。</Problem>
+
+<Flow actors={['你', 'CI', '服务器']} scenarios={[
+  { name: '发布', steps: [
+    { from: 0, to: 1, label: 'git push', note: '推送触发流水线。' },
+    { from: 1, to: 1, label: '检查 + 测试', note: '类型检查、pytest。失败就停在这里。' },
+    { from: 1, to: 1, label: '构建镜像', note: '镜像用 commit 号做标签。' },
+    { from: 1, to: 2, label: '部署', note: '先跑数据库迁移，再换新容器。' },
+    { from: 2, to: 0, label: '健康检查通过', note: '失败则退回上一个镜像；迁移要向后兼容才退得回去。', kind: 'ok' },
+  ] },
+]} />
+
+线上请求路径：浏览器 → Nginx（HTTPS、静态文件、反向代理）→ FastAPI → PostgreSQL。
+
+```nginx
+location /api/ {
+    proxy_pass http://api:8000/;
+    proxy_buffering off;        # 否则流式输出会被攒着一起发
+    proxy_read_timeout 300s;
+}
+```
+
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt   # 依赖单独一层，改代码不用重装
+COPY . .
+USER nobody
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+密钥用环境变量注入，不写进镜像和仓库。
+
+## 面试会怎么问
+
+<Ask q="镜像和容器的区别？">镜像是只读模板，容器是它跑起来的实例。容器删掉后里面的数据没了，数据库要挂卷。</Ask>

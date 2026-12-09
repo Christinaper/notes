@@ -1,0 +1,28 @@
+export const meta = { section: 'Handbook', id: 'observability', order: 11, title: '可观测性', short: '结构化日志、Tracing、Token 与成本', layer: '执行与基础设施', must: true, roles: 'Agent' }
+
+<Problem>用户说“它刚才答错了”。没有记录，你无法知道是哪一轮、哪个工具、哪段上下文出的问题。</Problem>
+
+<Flow actors={['请求', 'Agent', '日志 / Trace']} scenarios={[
+  { name: '一条完整链路', steps: [
+    { from: 0, to: 1, label: 'trace_id=7f3', note: '入口生成 ID，之后每条记录都带着它。' },
+    { from: 1, to: 2, label: 'llm span', note: '记录模型名、输入输出 token、耗时、结束原因。' },
+    { from: 1, to: 2, label: 'tool span', note: '记录工具名、参数（脱敏）、成败、耗时。' },
+    { from: 1, to: 2, label: 'llm span', note: '第二轮同样记录。' },
+    { from: 1, to: 2, label: '任务汇总', note: '按 trace_id 加总费用和总耗时。', kind: 'ok' },
+  ] },
+]} />
+
+日志写成一行一个 JSON，才能按字段过滤：
+
+```json
+{"trace_id":"7f3","event":"llm_call","model":"deepseek-v4-flash",
+ "input_tokens":1840,"output_tokens":212,"ms":2310}
+```
+
+成本 = token 数 × 单价。价格会变，也分时段，放在配置里，不要写死在代码中。
+
+**不要记**：API key、密码、完整的个人信息。
+
+## 面试会怎么问
+
+<Ask q="日志、指标、Trace 分别回答什么？">日志：这件事发生了什么。指标：整体有多少、多快、错多少。Trace：这一个请求经过了哪些步骤，时间花在哪。</Ask>

@@ -1,0 +1,30 @@
+export const meta = { section: 'Handbook', id: 'react', order: 5, title: 'React 与 TypeScript', short: '流式显示、任务状态、审批交互', layer: '界面', must: true, roles: 'Full-stack' }
+
+<Problem>Agent 一跑就是几十秒。界面要持续显示它在做什么，并且刷新页面后能接上。</Problem>
+
+<Flow actors={['React', 'FastAPI', '数据库']} scenarios={[
+  { name: '刷新后恢复', steps: [
+    { from: 0, to: 1, label: 'GET /tasks/7', note: '先拿快照：当前状态和已有内容。' },
+    { from: 1, to: 2, label: '读任务和事件', note: '真实状态在数据库，不在前端内存里。' },
+    { from: 1, to: 0, label: '快照', note: '界面立即可用。', kind: 'ok' },
+    { from: 0, to: 1, label: '订阅 SSE', note: '带上最后收到的事件 ID。' },
+    { from: 1, to: 0, label: '只补新事件', note: '服务端从那个 ID 之后继续推。', kind: 'ok' },
+  ] },
+]} />
+
+用联合类型描述任务状态，漏处理一种情况时编译器会提醒：
+
+```ts
+type TaskView =
+  | { status: 'running'; text: string }
+  | { status: 'waiting_approval'; tool: string; args: unknown }
+  | { status: 'done'; text: string }
+  | { status: 'failed'; error: string }
+```
+
+审批界面要把**工具名和完整参数**展示出来。只显示“是否继续？”等于没有审批。
+
+## 面试会怎么问
+
+<Ask q="SSE 和 WebSocket 怎么选？">只需要服务器往下推，用 SSE，简单且自带重连。需要双向高频通信才用 WebSocket。</Ask>
+<Ask q="useEffect 里订阅流要注意什么？">返回清理函数关闭连接，否则切换页面后旧流还在写状态。</Ask>

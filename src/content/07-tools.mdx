@@ -1,0 +1,48 @@
+export const meta = { section: 'Handbook', id: 'tools', order: 7, title: 'Tool Calling', short: '工具 Schema、参数验证、注册与执行', layer: 'Agent 运行时', must: true, roles: 'Agent' }
+
+<Problem>模型只会输出文字。要让它做事，得告诉它有哪些工具，再由你的代码去执行。</Problem>
+
+<Flow actors={['Agent 运行时', '模型', '工具函数']} scenarios={[
+  { name: '调用成功', steps: [
+    { from: 0, to: 1, label: '消息 + Schema', note: 'Schema 写明工具名、用途、参数类型。' },
+    { from: 1, to: 0, label: 'tool_call', note: '模型返回工具名和参数字符串。它没有执行任何代码。', kind: 'wait' },
+    { from: 0, to: 0, label: '查表 + 校验', note: '从注册表找函数，用 Pydantic 校验参数，检查权限。' },
+    { from: 0, to: 2, label: '执行', note: '带超时。' },
+    { from: 2, to: 0, label: '结果', note: '过长的结果要截断。' },
+    { from: 0, to: 1, label: 'role=tool', note: '带上对应的 tool_call_id，把结果交回模型。', kind: 'ok' },
+  ] },
+  { name: '参数不合法', steps: [
+    { from: 0, to: 1, label: '消息 + Schema', note: '同样的开头。' },
+    { from: 1, to: 0, label: '缺 city 字段', note: '模型可能给出错误参数或不存在的工具名。', kind: 'fail' },
+    { from: 0, to: 1, label: '错误作为结果返回', note: '不要让程序崩溃。把错误告诉模型，它通常能自己改对。', kind: 'wait' },
+    { from: 1, to: 0, label: '修正后的调用', note: '下一轮重新走校验。', kind: 'ok' },
+  ] },
+]} />
+
+```python
+from pydantic import BaseModel, ValidationError
+
+class WeatherArgs(BaseModel):
+    city: str
+
+def get_weather(a: WeatherArgs) -> str:
+    return f"{a.city}: 晴"
+
+REGISTRY = {"get_weather": (WeatherArgs, get_weather)}
+
+def run_tool(name: str, raw_args: str) -> str:
+    if name not in REGISTRY:
+        return f"错误：没有工具 {name}"
+    schema, fn = REGISTRY[name]
+    try:
+        return fn(schema.model_validate_json(raw_args))
+    except ValidationError as e:
+        return f"参数错误：{e}"
+```
+
+发给模型的 `parameters` 用 `WeatherArgs.model_json_schema()` 生成，定义只写一份。
+
+## 面试会怎么问
+
+<Ask q="工具描述写得差会怎样？">模型选错工具或乱填参数。描述就是给模型看的接口文档：什么时候用、什么时候别用、参数什么格式。</Ask>
+<Ask q="一轮返回多个 tool_call 怎么办？">每个都要回一条对应 id 的结果。互不依赖且无副作用的可以并发执行。</Ask>

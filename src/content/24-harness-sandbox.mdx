@@ -1,0 +1,40 @@
+import full from './code/harness_full.py?raw'
+export const meta = { section: 'Harness', id: 'harness-sandbox', order: 5, title: '沙箱：放行错了，损失有多大', short: '权限层问该不该运行，沙箱回答就算错了伤害上限是多少' }
+
+<Problem>你总有批错的时候。沙箱的作用是：<strong>即使放行了一条危险命令，它能碰到的东西也只有白名单里那几样</strong>。默认关闭，设 HARNESS_SANDBOX=1 开启。</Problem>
+
+<Walk code={full} show={[173, 207]} steps={[
+  { at: [175, 178], title: '没开沙箱时', note: '直接返回 /bin/bash -c 命令，和之前完全一样。显式写 /bin/bash，是因为 Ubuntu 的 sh 是 dash，[[ ]]、数组这类写法会失败。' },
+  { at: [181, 184], title: '白名单挂载', note: '用 bubblewrap（bwrap）启动。/usr 只读，bin、lib 是指向它的软链接，再挂 /proc 和 /dev。其他路径在里面根本不存在。' },
+  { at: [185, 186], title: '可写的只有两处', note: '/tmp 换成本次运行专用的临时目录，不碰宿主机的 /tmp。当前工作目录可读写。先挂 /tmp 再挂工作目录，工作目录在 /tmp 下也不会被盖住。' },
+  { at: [187, 188], title: '隔离和随父进程退出', note: '--unshare-all 新建用户、进程、网络等命名空间：没有网络，看不到宿主机进程。--die-with-parent 保证 harness 退出时命令也被清掉。' },
+  { at: [189, 191], title: '清空环境变量', note: '先全部清掉，再只放回 PATH、HOME、LANG。最后才是 bash -c 和模型的命令。' },
+  { at: [195, 206], title: '启动前先自检', note: '开了沙箱，就先试跑一次 true。不可用就返回原因。main() 里据此直接退出，不会悄悄退回无沙箱。' },
+]} />
+
+## 两种情形
+
+<Flow
+  actors={['模型', 'harness', 'bwrap 沙箱']}
+  scenarios={[
+    { name: '读不到密钥文件', steps: [
+      { from: 0, to: 1, label: 'cat ~/.ssh/id_rsa', note: '假设模型被诱导去读密钥。', kind: 'wait' },
+      { from: 1, to: 2, label: '你按了 y，放行', note: '权限层放行了。这正是沙箱要兜底的情形。' },
+      { from: 2, to: 2, label: 'HOME=/tmp，.ssh 没被挂载', note: '白名单之外的路径在沙箱里不存在。', kind: 'ok' },
+      { from: 2, to: 1, label: 'No such file', note: '表现为一个普通的“文件不存在”。' },
+      { from: 1, to: 0, label: '观察回传', note: '工具描述里写过“看不到其他目录”，模型不会困惑。', kind: 'ok' },
+    ] },
+    { name: 'bwrap 起不来', steps: [
+      { from: 1, to: 2, label: '自检：运行 true', note: '启动时先试跑。' },
+      { from: 2, to: 1, label: '失败 + 原因', note: '可能没装 bubblewrap，也可能系统禁用了非特权用户命名空间。', kind: 'fail' },
+      { from: 1, to: 1, label: 'sys.exit', note: '失败即关闭：宁可不运行，也不悄悄退回无沙箱。', kind: 'ok' },
+    ] },
+  ]}
+/>
+
+沙箱没有网络，所以模型在里面不能 pip install。这是取舍：要联网，就得另外设计一条受控的通道。bubblewrap 只在 Linux 上可用，Windows 上要在 WSL 里跑。
+
+## 面试会怎么问
+
+<Ask q="权限确认和沙箱为什么两个都要？">权限确认依赖人的判断，会疲劳、会点错。沙箱不依赖判断，保证最坏情况有上限。两层是互补的。</Ask>
+<Ask q="什么叫失败即关闭（fail closed）？">安全机制自己出故障时，选择“拒绝运行”而不是“跳过检查继续运行”。否则攻击者只要让沙箱启动失败，就能绕过它。</Ask>

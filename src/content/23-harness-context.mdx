@@ -1,0 +1,59 @@
+import full from './code/harness_full.py?raw'
+export const meta = { section: 'Harness', id: 'harness-context', order: 4, title: '上下文管理：先量，再管', short: '用 API 返回的 usage 量 token，用 clip() 控制工具输出的长度' }
+
+<Problem>每一轮都把整段历史重发，所以<strong>一条很长的工具输出，会在之后每一轮都被重新付费</strong>。先量出来，再决定砍多少。</Problem>
+
+## 拖一拖，看它怎么算
+
+<ClipDemo />
+
+## 量：usage 和 clip
+
+<Walk code={full} show={[105, 141]} steps={[
+  { at: [108, 115], title: 'usage_of：取出用量', note: 'API 的返回里带 usage（输入、输出各多少 token）。取不到就返回空字典，不影响主流程。' },
+  { at: [118, 122], title: 'clip：够短就原样返回', note: '长度不超过 MAX_OUTPUT（默认 8000 字符）时什么都不做。' },
+  { at: [123, 126], title: 'clip：留头和尾', note: '超过时保留开头和结尾，中间换成一句说明。开头通常交代上下文，报错和最终结果通常在结尾。' },
+  { at: [129, 140], title: '结束时的汇总', note: '打印累计输入和输出。注释里写了：每轮重发整个历史，所以“累计输入”远大于“上下文大小”。' },
+]} />
+
+## 用在哪里
+
+<Walk code={full} show={[273, 346]} steps={[
+  { at: [275, 280], title: '每轮打印并累计', note: '用量来自 API 返回，不是自己估的。累计值在结束时进入汇总。' },
+  { at: [333, 336], title: '先截断，再记日志', note: 'model_output 是模型看到的（可能被截断），日志里 output 是完整的，并记下实际发给模型多少字符。' },
+  { at: [338, 344], title: '屏幕只显示前 500 字符', note: '给人看的和给模型看的是两回事，各有各的上限。' },
+  { at: [345, 345], title: '放回 messages 的是截断后的', note: '之后每一轮重发的都是这个版本。' },
+]} />
+
+累计和上下文大小不是一回事。示意：每轮历史增加 2,000 token，5 轮的输入依次是 2k、4k、6k、8k、10k，累计付费 30k，而最后的上下文只有 10k。
+
+## 对照实验
+
+同一个任务，只改环境变量：
+
+```bash
+HARNESS_MAX_OUTPUT=100000000 python ../harness.py "..."   # 取消截断
+```
+
+文件里还给“告知模型截断”留了两个开关，分三组对比：
+
+| 组 | 工具描述里写明上限 | 截断处有说明文字 | 怎么开 |
+|---|---|---|---|
+| A（默认） | 有 | 有 | 什么都不设 |
+| B | 有 | 无 | `HARNESS_NO_NOTICE=1` |
+| C | 无 | 无（静默截断） | `HARNESS_NO_NOTICE=1 HARNESS_NO_LIMIT_DESC=1` |
+
+可以观察 C 组里模型会不会把“被砍掉的结果”当成“完整结果”，并据此下错结论。
+
+## 用 TypeScript 对照
+
+| Python | 作用 | TS 里的对应 |
+|---|---|---|
+| `output[:half] + mid + output[-half:]` | 取头和尾 | `output.slice(0, half) + mid + output.slice(-half)` |
+| `// ` | 整数除法 | `Math.floor(a / b)` |
+| `x if cond else y` | 条件表达式 | `cond ? x : y` |
+| `getattr(resp, "usage", None)` | 属性不存在也不报错 | `resp.usage ?? null` |
+
+## 面试会怎么问
+
+<Ask q="上下文太长有哪几种处理办法？">截断单条输出（本页）、丢掉或摘要旧消息、让模型按需读取而不是一次读全。截断最简单，但可能丢掉关键信息，所以要把“被截断了”告诉模型。</Ask>

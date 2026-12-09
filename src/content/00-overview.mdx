@@ -1,0 +1,27 @@
+export const meta = { section: 'Handbook', id: 'handbook-overview', order: 0, title: '总览：一个请求穿过所有技术点', short: '示例任务：用户说“把这份周报整理好发给团队”。点“下一步”看它经过哪里。' }
+
+<Flow
+  actors={['React 界面', 'FastAPI', 'Agent 运行时', 'DeepSeek', 'PostgreSQL']}
+  scenarios={[{ name: '主流程', steps: [
+    { from: 0, to: 1, label: 'POST /tasks', note: '带着登录凭证发请求。FastAPI 先认人、查权限，再校验参数。' },
+    { from: 1, to: 4, label: '写入任务 pending', note: '先落库再干活。进程崩了，任务记录还在。' },
+    { from: 1, to: 2, label: '后台启动任务', note: '接口马上返回任务 ID，耗时的部分异步执行。' },
+    { from: 2, to: 3, label: '消息 + 工具清单', note: '运行时把对话历史和可用工具发给模型。' },
+    { from: 3, to: 2, label: '要求调用 send_email', note: '模型只提出请求，不执行任何东西。', kind: 'wait' },
+    { from: 2, to: 4, label: '状态改为待审批', note: '发邮件有外部副作用，停下来等人确认。', kind: 'wait' },
+    { from: 0, to: 1, label: '用户点“批准”', note: '审批也是一个普通接口，同样要查权限。', kind: 'ok' },
+    { from: 2, to: 4, label: '执行并记录结果', note: '用幂等键保证重试不会发两封，同时记下日志和 token 用量。', kind: 'ok' },
+    { from: 2, to: 0, label: '流式推送进度', note: '界面通过 SSE 收到状态变化和文字增量。', kind: 'ok' },
+  ] }]}
+/>
+
+下面 15 篇，每篇讲这条链路上的一个环节。左边带 **进阶** 标记的，第一版可以先不做。
+
+| 层 | 页面 |
+|---|---|
+| 界面 | [React 与 TypeScript](#react) |
+| 后端 | [Python](#python)、[FastAPI](#fastapi)、[认证与权限](#auth) |
+| 数据 | [PostgreSQL 与 SQLAlchemy](#postgres) |
+| 模型 | [LLM API](#llm)、[RAG](#rag)（进阶） |
+| Agent 运行时 | [Tool Calling](#tools)、[Agent Loop](#agent-loop)、[Workflow 与人工审批](#workflow)（进阶） |
+| 执行与基础设施 | [可靠性](#reliability)、[可观测性](#observability)、[Evaluation](#evaluation)（进阶）、[Agent 安全](#security)（进阶）、[部署](#deployment) |

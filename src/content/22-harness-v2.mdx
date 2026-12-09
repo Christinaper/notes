@@ -1,0 +1,55 @@
+import v2 from './code/v2_safe.py?raw'
+export const meta = { section: 'Harness', id: 'harness-v2', order: 3, title: 'v2：权限、日志、出错变观察', short: '在 v1 上加三层，让它敢交给一个不完全可信的模型' }
+
+<Problem>模型提的命令可能危险，可能卡死，参数也可能是错的。原则只有一条：<strong>任何出错都变成文本，回传给模型，harness 自己不崩</strong>。</Problem>
+
+<Walk code={v2} steps={[
+  { at: [11, 12], title: '两个常量', note: 'TIMEOUT 是单条命令的上限。SAFE_ENV 是去掉 DEEPSEEK_API_KEY 的环境变量副本，子进程只拿这个，模型执行 env 也读不到 key。' },
+  { at: [18, 18], title: '把限制写进工具描述', note: '模型提前知道有 30 秒上限，就不用靠撞墙才学到。' },
+  { at: [28, 30], title: '日志', note: '每个事件追加一行 JSON（JSONL）。记的是实际发生的事，不是模型自己的叙述。' },
+  { at: [33, 34], title: '权限闸门', note: '确定性的代码，不经过模型。模型怎么劝都没用，只有你输入 y 才放行。' },
+  { at: [38, 47], title: '启动进程', note: 'start_new_session=True 让它自成一个进程组，超时才能整组杀掉。errors="replace" 避免输出被截到半个汉字时解码失败。启动失败也只返回文本。' },
+  { at: [48, 54], title: '等待和超时', note: 'communicate(timeout) 等结果。超时后用 killpg 杀整个进程组：只杀 shell 的话，它启动的子进程还会活着。超时也是一条观察。' },
+  { at: [81, 86], title: '坏参数', note: '参数不是合法 JSON，或者缺 command，就告诉模型“格式不对，应该长这样”，让它重来。continue 跳过后面的执行。' },
+  { at: [88, 90], title: '先记后做', note: '在执行之前就把“我要执行什么、你批没批”写进日志。进程中途崩了，记录也还在。' },
+  { at: [91, 96], title: '拒绝也是观察', note: '被拒绝时回传 denied，让模型换条路。不回传的话，模型会一直等一个永远不来的结果。' },
+]} />
+
+## 两种出错的走法
+
+<Flow
+  actors={['模型', 'harness', '你', 'bash']}
+  scenarios={[
+    { name: '被拒绝', steps: [
+      { from: 0, to: 1, label: 'rm -rf build', note: '模型提出一条命令。', kind: 'wait' },
+      { from: 1, to: 2, label: '允许执行？', note: 'ask_permission 在终端里问你。' },
+      { from: 2, to: 1, label: 'n', note: '你拒绝了。', kind: 'fail' },
+      { from: 1, to: 1, label: '记日志 approved=false', note: '拒绝也要留下记录。' },
+      { from: 1, to: 0, label: 'denied: 换条路', note: '拒绝以 role=tool 的消息回传。', kind: 'wait' },
+      { from: 0, to: 1, label: 'ls build', note: '模型换了更温和的做法。', kind: 'ok' },
+    ] },
+    { name: '命令超时', steps: [
+      { from: 0, to: 1, label: 'sleep 100', note: '模型提出一条会跑很久的命令。', kind: 'wait' },
+      { from: 1, to: 3, label: 'Popen（新进程组）', note: '你批准后启动。' },
+      { from: 3, to: 1, label: '30 秒没结束', note: 'communicate 抛出 TimeoutExpired。', kind: 'fail' },
+      { from: 1, to: 3, label: 'killpg SIGKILL', note: '整个进程组一起杀。' },
+      { from: 1, to: 0, label: 'error: timed out + 部分输出', note: '超时变成文本交给模型，harness 照常继续。', kind: 'wait' },
+      { from: 0, to: 1, label: '换成后台运行或更短的命令', note: '模型根据错误信息调整。', kind: 'ok' },
+    ] },
+  ]}
+/>
+
+## 用 TypeScript 对照
+
+| Python | 作用 | TS 里的对应 |
+|---|---|---|
+| `try / except (A, B)` | 捕获多种异常 | `try / catch`，再判断错误类型 |
+| `subprocess.Popen` | 启动进程但不等它 | `child_process.spawn` |
+| `communicate(timeout=)` | 等待结束并取输出，超时抛异常 | 没有内置，要自己配 `setTimeout` 和 `kill` |
+| `{k: v for k, v in d.items() if ...}` | 过滤字典 | `Object.fromEntries(Object.entries(d).filter(...))` |
+| `with open(..., "a")` | 打开文件，离开代码块自动关闭 | `try / finally` 里 `close` |
+
+## 面试会怎么问
+
+<Ask q="为什么拒绝也要回传给模型？">每个 tool_call 都必须有对应的 tool 消息。而且模型需要知道“这条路不通”才会换方案。</Ask>
+<Ask q="为什么先记日志，再执行？">执行过程中程序可能崩溃或被杀。先记，就能知道崩溃前打算做什么。</Ask>
