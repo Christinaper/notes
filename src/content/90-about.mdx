@@ -1,4 +1,10 @@
-export const meta = { section: 'About', id: 'about', order: 1, title: '关于这个站', short: '一个给自己学习、查阅、复习用的笔记站' }
+---
+section: "About"
+id: "about"
+order: 1
+title: "关于这个站"
+short: "一个给自己学习、查阅、复习用的笔记站"
+---
 
 这是个人学习用的静态站，没有后端。内容都是 `src/content/` 里的 MDX 文件，增加一篇就会出现在对应的标签里。
 
@@ -6,6 +12,7 @@ export const meta = { section: 'About', id: 'about', order: 1, title: '关于这
 
 | 标签 | 里面是什么 |
 |---|---|
+| Roadmap | 当前状态、学习路线、盲点清单、各阶段任务 |
 | Job Search | 求职项目本身：流水线设计、做项目的过程 |
 | Harness | 从 0 搭 harness.py，带代码走读 |
 | Handbook | 15 个工程技术点，每篇有分步图解和面试问答 |
@@ -16,10 +23,19 @@ Algorithms、Discrete maths、ML maths、Tools、LaTeX 这几个标签已经预�
 ## 怎么加一篇
 
 ```mdx
-export const meta = { section: 'Tools', id: 'git-basics', order: 1, title: 'Git 基础', short: '一句话说明' }
+---
+section: "Tools"
+id: "git-basics"
+order: 1
+title: "Git 基础"
+short: "一句话说明这页解决什么"
+verified: "2026-12"
+---
 
 <Problem>这个知识点解决什么问题。</Problem>
 ```
+
+frontmatter 里的 `verified` 只给依赖外部事实的页面写（模型名、价格、产品功能），超过 3 个月页面会提示重新核对。
 
 可用的组件：
 
@@ -27,6 +43,7 @@ export const meta = { section: 'Tools', id: 'git-basics', order: 1, title: 'Git 
 |---|---|
 | `Flow` | 分步时序图，可以带多个场景对比 |
 | `Walk` | 代码走读，高亮行号对应真实文件，代码文件放在 `content/code/`，用 `import x from './code/a.py?raw'` 引入 |
+| `Status` | 状态卡片，数据来自该页的 frontmatter |
 | `Checklist` | 可勾选清单，存在浏览器里 |
 | `Ask` | 折叠的问答 |
 | `Problem` | 开头那句“这个东西解决什么” |

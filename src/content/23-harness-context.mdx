@@ -1,5 +1,12 @@
+---
+section: "Harness"
+id: "harness-context"
+order: 4
+title: "上下文管理：先量，再管"
+short: "用 API 返回的 usage 量 token，用 clip() 控制工具输出的长度"
+---
+
 import full from './code/harness_full.py?raw'
-export const meta = { section: 'Harness', id: 'harness-context', order: 4, title: '上下文管理：先量，再管', short: '用 API 返回的 usage 量 token，用 clip() 控制工具输出的长度' }
 
 <Problem>每一轮都把整段历史重发，所以<strong>一条很长的工具输出，会在之后每一轮都被重新付费</strong>。先量出来，再决定砍多少。</Problem>
 

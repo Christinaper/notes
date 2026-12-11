@@ -4,14 +4,16 @@ import { Flow } from './components/Flow'
 import { Walk } from './components/Walk'
 import { ClipDemo } from './components/ClipDemo'
 import { Checklist } from './components/Checklist'
+import { Status } from './components/Status'
 import { Ask, Problem } from './components/Blocks'
 import { SECTIONS, TOPICS } from './topics'
 
 const components = {
-  Flow, Walk, ClipDemo, Checklist, Ask, Problem,
+  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem,
   table: (p: object) => <div className="scroll"><table {...p} /></div>,
 }
 const KEY = 'notes.done'
+const stale = (v: string) => (Date.now() - new Date(v + '-01').getTime()) / 864e5 > 92
 const readDone = (): string[] => {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] }
 }
@@ -38,7 +40,7 @@ export default function App() {
     setDone(next)
     try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* 只保留本次 */ }
   }
-  const learnable = topic.section !== 'About'
+  const learnable = topic.section !== 'About' && topic.section !== 'Roadmap'
 
   return (
     <div className="site">
@@ -71,6 +73,7 @@ export default function App() {
             <header>
               <h1>{topic.title}</h1>
               <p className="sub">{topic.short}</p>
+              {topic.verified && <p className="info">核实于 {topic.verified}{stale(topic.verified) && '，已超过 3 个月，引用前请重新核对。'}</p>}
               {topic.roles && <p className="info">{topic.layer}层，{topic.must ? '第一版必做' : '进阶项'}。对应岗位：{topic.roles}</p>}
             </header>
             <MDXProvider components={components}><topic.Body /></MDXProvider>

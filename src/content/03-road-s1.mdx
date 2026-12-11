@@ -1,0 +1,51 @@
+---
+section: "Roadmap"
+id: "road-s1"
+order: 4
+title: "S1：让 9 个测试变绿"
+short: "用 FastAPI 和 SQLite 实现一个小后端，由测试告诉你下一步"
+---
+
+<Problem>这个后端给本站记录进度和每天的状态。<strong>它很小，但包含了后端的所有骨架</strong>：路由、校验、数据库、状态码、幂等。测试已经写好，你的工作是让它们变绿。</Problem>
+
+## 开始
+
+仓库放在 WSL 里（`/home/saki/projects/...`），不要放在 `/mnt/c`，那样会很慢。
+
+```bash
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest -q                           # 现在 9 个都是红的
+uvicorn app.main:app --reload       # 浏览器打开 http://127.0.0.1:8000/docs
+```
+
+我另外写了一份参考实现，验证过这 9 个测试是能通过的，所以测试本身没有错。你需要时再告诉我，我不会主动给出。
+
+## 一个一个变绿
+
+<Checklist id="s1-tests" items={[
+  'test_health：GET /health 返回 200 和 {"status": "ok"}',
+  'test_progress_starts_empty：GET /progress 一开始是空列表',
+  'test_put_progress_creates_item：PUT /progress/{id} 能新建，并且能在列表里读到',
+  'test_put_progress_is_idempotent_and_updates：重复 PUT 结果不变，改成 false 后能更新',
+  'test_put_progress_rejects_bad_body：请求体不合法时返回 422',
+  'test_checkin_is_created：POST /checkins 返回 201 和新记录',
+  'test_checkin_energy_must_be_1_to_5（两个）：energy 不在 1 到 5 之间返回 422',
+  'test_status_summarises：GET /status 汇总完成数和最新的一次状态',
+]} />
+
+## 提示，按需要看
+
+<Ask q="路由和请求体怎么写？">看 [FastAPI](#fastapi) 那页：路由函数的参数里写一个继承 BaseModel 的类，请求体就自动校验，不合法自动返回 422。</Ask>
+<Ask q="数据库怎么连？">先用标准库 sqlite3。地址从环境变量 DATABASE_URL 读取，形如 sqlite:///路径。`sqlite:///` 后面就是文件路径。表可以在第一次访问时用 `create table if not exists` 建。</Ask>
+<Ask q="“重复 PUT 结果不变”要怎么写？">用“有就更新，没有就插入”，SQLite 里是 `insert ... on conflict(id) do update`。这就是幂等：做一次和做十次结果一样。</Ask>
+<Ask q="energy 的范围用什么限制？">Pydantic 的 `Field(ge=1, le=5)`。限制写在模型里，路由里不用再写 if。</Ask>
+<Ask q="卡住了怎么办？">把当前的报错整段贴给我，连同你写的那一小段代码。一次只处理一个测试。</Ask>
+
+## 做完之后：拆解
+
+1. 全绿后提交到 Git，在状态页把“刚做完”改成 S1。
+2. 把 `app/main.py` 给我。我们按 Harness 那几页的方式，写一页“S1 拆解”：左边你的代码，右边逐段讲。
+3. 拆解里要回答三个问题：请求从哪里进来、数据怎么落到文件里、哪一行让它是幂等的。
+4. 回到这页的路线，勾上“拆解”，再把 [FastAPI](#fastapi) 标为掌握。

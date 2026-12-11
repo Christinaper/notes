@@ -16,3 +16,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Windows Zone Identifier (NTFS alternate data stream)
+*:Zone.Identifier

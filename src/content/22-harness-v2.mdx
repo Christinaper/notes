@@ -1,5 +1,12 @@
+---
+section: "Harness"
+id: "harness-v2"
+order: 3
+title: "v2：权限、日志、出错变观察"
+short: "在 v1 上加三层，让它敢交给一个不完全可信的模型"
+---
+
 import v2 from './code/v2_safe.py?raw'
-export const meta = { section: 'Harness', id: 'harness-v2', order: 3, title: 'v2：权限、日志、出错变观察', short: '在 v1 上加三层，让它敢交给一个不完全可信的模型' }
 
 <Problem>模型提的命令可能危险，可能卡死，参数也可能是错的。原则只有一条：<strong>任何出错都变成文本，回传给模型，harness 自己不崩</strong>。</Problem>
 

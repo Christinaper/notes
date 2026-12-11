@@ -1,5 +1,12 @@
+---
+section: "Harness"
+id: "harness-sandbox"
+order: 5
+title: "沙箱：放行错了，损失有多大"
+short: "权限层问该不该运行，沙箱回答就算错了伤害上限是多少"
+---
+
 import full from './code/harness_full.py?raw'
-export const meta = { section: 'Harness', id: 'harness-sandbox', order: 5, title: '沙箱：放行错了，损失有多大', short: '权限层问该不该运行，沙箱回答就算错了伤害上限是多少' }
 
 <Problem>你总有批错的时候。沙箱的作用是：<strong>即使放行了一条危险命令，它能碰到的东西也只有白名单里那几样</strong>。默认关闭，设 HARNESS_SANDBOX=1 开启。</Problem>
 
