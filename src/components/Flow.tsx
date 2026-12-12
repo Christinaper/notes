@@ -35,7 +35,10 @@ export function Flow({ actors, scenarios }: { actors: string[]; scenarios: Scena
   const lines = sc.code ? sc.code.replace(/\n$/, '').split('\n') : []
 
   return (
-    <figure className="flow">
+    <figure className="flow" tabIndex={-1} onKeyDown={e => {
+      if (e.key === 'ArrowRight') setI(Math.min(i + 1, steps.length - 1))
+      if (e.key === 'ArrowLeft') setI(Math.max(i - 1, 0))
+    }}>
       {scenarios.length > 1 && (
         <div className="tabs" role="group" aria-label="场景">
           {scenarios.map((x, n) => (
@@ -43,6 +46,15 @@ export function Flow({ actors, scenarios }: { actors: string[]; scenarios: Scena
           ))}
         </div>
       )}
+      <div className="ctl stepbar">
+        <button onClick={() => setI(i - 1)} disabled={i === 0}>上一步</button>
+        <span className="stepno">{i + 1} / {steps.length}</span>
+        <button className="primary" onClick={() => setI(i === steps.length - 1 ? 0 : i + 1)}>
+          {i === steps.length - 1 ? '从头再看' : '下一步'}
+        </button>
+        {cur.at && <span className="pos">代码第 {cur.at[0]}{cur.at[1] > cur.at[0] ? `–${cur.at[1]}` : ''} 行</span>}
+        <span className="keys">← → 也可以翻页</span>
+      </div>
       <div className={coded ? 'pair' : undefined}>
         <div className="scroll" ref={box}>
           <svg viewBox={`0 0 ${w} ${h}`} style={{ minWidth: w * 0.82, maxWidth: w * 1.15 }} role="img" aria-label={`时序图：${sc.name}`}>
@@ -101,15 +113,8 @@ export function Flow({ actors, scenarios }: { actors: string[]; scenarios: Scena
         )}
       </div>
       <figcaption aria-live="polite">
-        <p><b>第 {i + 1} 步，共 {steps.length} 步。</b>{cur.note}</p>
+        <p>{cur.note}</p>
         {cur.evidence && <pre className="ev">{cur.evidence}</pre>}
-        <div className="ctl">
-          <button onClick={() => setI(i - 1)} disabled={i === 0}>上一步</button>
-          <button className="primary" onClick={() => setI(i === steps.length - 1 ? 0 : i + 1)}>
-            {i === steps.length - 1 ? '从头再看' : '下一步'}
-          </button>
-          {cur.at && <span className="pos">代码第 {cur.at[0]}{cur.at[1] > cur.at[0] ? `–${cur.at[1]}` : ''} 行</span>}
-        </div>
       </figcaption>
     </figure>
   )
