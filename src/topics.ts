@@ -6,7 +6,7 @@ export const SECTION_ORDER: Section[] = ['Roadmap', 'Job Search', 'Harness', 'Bu
 
 export type Meta = {
   id: string; order: number; title: string; short: string; section: Section
-  layer?: string; must?: boolean; roles?: string; verified?: string; wide?: boolean; bare?: boolean
+  layer?: string; must?: boolean; roles?: string; verified?: string; wide?: boolean; bare?: boolean; hidden?: boolean
 }
 
 const mods = import.meta.glob<{ default: ComponentType; frontmatter: Meta }>('./content/*.mdx', { eager: true })
@@ -15,4 +15,4 @@ const PUBLIC_SECTIONS: Section[] = ['Resume', 'Portfolio']
 export const TOPICS = Object.values(mods).map(m => ({ ...m.frontmatter, Body: m.default }))
   .filter(t => !PUBLIC || PUBLIC_SECTIONS.includes(t.section))
   .sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section) || a.order - b.order)
-export const SECTIONS = SECTION_ORDER.filter(s => TOPICS.some(t => t.section === s))
+export const SECTIONS = SECTION_ORDER.filter(s => TOPICS.some(t => t.section === s && !t.hidden))

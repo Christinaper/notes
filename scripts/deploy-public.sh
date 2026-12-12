@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 npm run build:public          # 必填项没填完会在这里停下
 cd dist
 touch .nojekyll               # 让 GitHub 原样发布，不用 Jekyll 处理
+rm -rf .git                   # # 每次部署都使用全新的 Git 历史
 git init -q -b gh-pages
 git add -A
 git commit -q -m "deploy $(date '+%F %H:%M')"

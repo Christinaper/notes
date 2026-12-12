@@ -1,6 +1,5 @@
-解压覆盖到 notes 仓库根目录。
-package.json.new 只多了两行脚本（check:public、build:public），请手动合并进你的 package.json，不要整个覆盖。
-个人信息只在 src/profile.ts 填。填完后：
-  npm run build:public      # 必填项没填完会失败并列出缺哪几项
-  产物在 dist/，可以部署到 Vercel / GitHub Pages
-本地预览公开版：VITE_SITE=public npm run dev
+1. 解压覆盖到 notes 仓库根目录（在 WSL 里解压，别用 Windows 资源管理器）。
+2. bash apply-update.sh
+   做三件事：删掉旧的三个页面文件、给 src/profile.ts 的 links 加一行 site、安装字体包。
+3. 不会覆盖你的 src/profile.ts 和 src/enclub.ts 里已经填的内容。
+4. 之后照常：bash scripts/deploy-public.sh https://github.com/Christinaper/folio.git

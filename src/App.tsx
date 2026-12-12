@@ -9,13 +9,14 @@ import { Ask, Problem } from './components/Blocks'
 import { Resume } from './components/Resume'
 import { Portfolio } from './components/Portfolio'
 import { EnclubVideos } from './components/EnclubVideos'
+import { LinkTable } from './components/LinkTable'
 import { useLang, setLang } from './lang'
 import { useTheme, setTheme, PUBLIC } from './theme'
 import { profile } from './profile'
 import { SECTIONS, TOPICS } from './topics'
 
 const components = {
-  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Resume, Portfolio, EnclubVideos,
+  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Resume, Portfolio, EnclubVideos, LinkTable,
   table: (p: object) => <div className="scroll"><table {...p} /></div>,
 }
 const KEY = 'notes.done'
@@ -24,22 +25,38 @@ const readDone = (): string[] => {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] }
 }
 
+/** #resume-agent-en 这样的直链：末尾的 -en / -zh 指定语言，其余是页面 id */
+function parseHash(): string {
+  const raw = location.hash.slice(1)
+  const m = raw.match(/^(.*)-(en|zh)$/)
+  if (m && TOPICS.some(t => t.id === m[1])) { setLang(m[2] as 'en' | 'zh'); return m[1] }
+  return raw
+}
 function useRoute() {
-  const [id, setId] = useState(location.hash.slice(1))
+  const [id, setId] = useState(parseHash)
   useEffect(() => {
-    const on = () => { setId(location.hash.slice(1)); window.scrollTo(0, 0) }
+    const on = () => { setId(parseHash()); window.scrollTo(0, 0) }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [])
   return id
 }
+const LAST = 'notes.lastResume'
+const readLast = () => { try { return sessionStorage.getItem(LAST) ?? '' } catch { return '' } }
 
 export default function App() {
   const id = useRoute()
   const [done, setDone] = useState(readDone)
-  const idx = Math.max(0, TOPICS.findIndex(t => t.id === id))
-  const topic = TOPICS[idx]
-  const same = TOPICS.filter(t => t.section === topic.section)
+  const home = TOPICS.find(t => t.id === (PUBLIC ? 'portfolio' : TOPICS[0].id)) ?? TOPICS[0]
+  const topic = TOPICS.find(t => t.id === id) ?? home
+  const same = TOPICS.filter(t => t.section === topic.section && (!t.hidden || t === topic))
+  const [lastResume, setLastResume] = useState(readLast)
+  useEffect(() => {
+    if (topic.id.startsWith('resume-')) {
+      setLastResume(topic.id)
+      try { sessionStorage.setItem(LAST, topic.id) } catch { /* 只保留本次 */ }
+    }
+  }, [topic.id])
   const at = same.indexOf(topic)
   const toggle = (t: string) => {
     const next = done.includes(t) ? done.filter(d => d !== t) : [...done, t]
@@ -49,20 +66,25 @@ export default function App() {
   const learnable = !['About', 'Roadmap', 'Resume', 'Portfolio'].includes(topic.section)
   const lang = useLang()
   const theme = useTheme()
-  const solo = same.length < 2
+  const solo = PUBLIC || same.length < 2
   const brand = PUBLIC ? (profile.name[lang] || (lang === 'zh' ? '【姓名】' : '[Name]')) : 'Engineering Notes'
-  useEffect(() => { if (PUBLIC) document.title = brand }, [brand])
+  useEffect(() => { if (PUBLIC) document.title = `${brand} · ${topic.title.replace(/ .*$/, '')}` }, [brand, topic.title])
 
   return (
     <div className={topic.wide ? 'site wide' : 'site'}>
       <header className="top">
-        <a className="brand" href={`#${TOPICS[0].id}`}>{brand}</a>
+        <a className="brand" href={`#${home.id}`}>{brand}</a>
         <nav className="tabs" aria-label="栏目">
-          {SECTIONS.map(s => (
-            <a key={s} href={`#${TOPICS.find(t => t.section === s)!.id}`} aria-current={s === topic.section ? 'page' : undefined}>
-              <i>[</i>{s}<i>]</i>
-            </a>
-          ))}
+          {PUBLIC
+            ? <>
+                {lastResume && <a href={`#${lastResume}`} aria-current={topic.section === 'Resume' ? 'page' : undefined}>Resume</a>}
+                <a href="#portfolio" aria-current={topic.section === 'Portfolio' ? 'page' : undefined}>Portfolio</a>
+              </>
+            : SECTIONS.map(s => (
+                <a key={s} href={`#${TOPICS.find(t => t.section === s && !t.hidden)!.id}`} aria-current={s === topic.section ? 'page' : undefined}>
+                  <i>[</i>{s}<i>]</i>
+                </a>
+              ))}
         </nav>
         <div className="prefs">
           <div className="seg" role="group" aria-label="语言 / Language">

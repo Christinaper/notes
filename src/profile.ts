@@ -31,6 +31,7 @@ export const profile = {
   platforms: { zh: '', en: '' } as B,    // 例：X / TikTok / Reddit
   links: {
     github: 'https://github.com/Christinaper',
+    site: 'https://christinaper.github.io/folio/',
     enclub: '',   // 小红书 EnClub 主页
     x: '', tiktok: '', youtube: '',
     notesSite: '', // 工程笔记站的公开地址

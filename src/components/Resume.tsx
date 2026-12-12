@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useLang, type B } from '../lang'
 import { profile } from '../profile'
 import { projects, tracks, type Track } from '../resume'
@@ -7,12 +6,6 @@ import { projects, tracks, type Track } from '../resume'
 export const Todo = ({ hint }: { hint: string }) => <span className="todo">待填 · {hint}</span>
 const T = ({ v, hint }: { v: string; hint: string }) => v.trim() ? <>{v}</> : <Todo hint={hint} />
 const Tb = ({ v, hint }: { v: B; hint: string }) => { const l = useLang(); return v[l].trim() ? <>{v[l]}</> : <Todo hint={hint} /> }
-
-export const Segmented = <K extends string>({ value, onChange, items, label }: { value: K; onChange: (k: K) => void; items: [K, string][]; label: string }) => (
-  <div className="seg" role="group" aria-label={label}>
-    {items.map(([k, t]) => <button key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{t}</button>)}
-  </div>
-)
 
 export function Links() {
   const { links } = profile
@@ -33,9 +26,8 @@ function Metrics({ id }: { id: string }) {
   return filled.length ? <>{filled.map(([k, v, t]) => <div key={k}><dt>{k}</dt><dd>{v} {t}</dd></div>)}</> : null
 }
 
-export function Resume() {
+export function Resume({ track }: { track: Track }) {
   const l = useLang()
-  const [track, setTrack] = useState<Track>('dev')
   const t = tracks[track]
   const { education: ed, work } = profile
   const zh = l === 'zh'
@@ -43,8 +35,6 @@ export function Resume() {
     <div className="cv">
       <div className="cv-head">
         <h1><Tb v={profile.name} hint={zh ? '姓名' : 'name'} /></h1>
-        <Segmented value={track} onChange={setTrack} label={zh ? '求职方向' : 'Target role'}
-          items={(Object.keys(tracks) as Track[]).map(k => [k, tracks[k].label[l]])} />
       </div>
       <p className="target"><b>{zh ? '求职意向' : 'Looking for'}</b> {t.target[l]}</p>
       <p className="mono meta">

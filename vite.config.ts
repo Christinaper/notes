@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkMdxFrontmatter from 'remark-mdx-frontmatter'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+import { llmFiles } from './scripts/vite-llm'
 
 export default defineConfig(({ mode }) => ({
   base: './', // 相对路径：放在任何子目录（如 GitHub Pages 的 /仓库名/）都能用
@@ -12,5 +13,6 @@ export default defineConfig(({ mode }) => ({
     { enforce: 'pre' as const, ...mdx({ providerImportSource: '@mdx-js/react', remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: 'frontmatter' }]] }) },
     react({ include: /\.(tsx|ts|mdx)$/ }),
     ...(mode === 'single' ? [viteSingleFile()] : []),
+    ...(process.env.VITE_SITE === 'public' && mode !== 'single' ? [llmFiles()] : []),
   ],
 }))

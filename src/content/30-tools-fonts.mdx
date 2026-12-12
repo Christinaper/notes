@@ -1,0 +1,59 @@
+---
+section: "Tools"
+id: "tools-fonts"
+order: 1
+title: "字体：使用、替换、打包"
+short: "站点现在自己带着字体，不再依赖 Google 的服务器"
+---
+
+<Problem>浏览器只会用<strong>它能拿到的字体</strong>。字体名写在 CSS 里，字体文件要么在访问者的电脑上，要么由网站一起送过去。你装在自己电脑上的字体，HR 的电脑上没有，所以必须跟着网站一起打包。</Problem>
+
+## 现在是怎么配的
+
+| 角色 | 字体 | CSS 变量 | 字重 |
+|---|---|---|---|
+| Story 标题 | Barlow Condensed | `--display` | 600、700 |
+| 正文 | Inter | `--sans` | 400、600 |
+| 代码和数据 | JetBrains Mono | `--mono` | 400、700 |
+| Paper 的英文标题 | Newsreader | `--serif` | 400、600 |
+| 中文 | Noto Sans SC | 排在每个字体栈的后面 | 400、700 |
+
+文件在 `src/fonts.ts`，每一行 import 是一个字体的一个字重。字体文件来自 npm 包 `@fontsource/*`，已经是 woff2，Vite 构建时会连同 CSS 一起放进 `dist/assets/`。中文被切成很多小片，浏览器只下载页面里用到的那几片。
+
+## 替换一个字体（四步）
+
+1. 在 [fontsource.org](https://fontsource.org) 找到字体，记下包名，例如 `@fontsource/dm-sans`。
+2. 安装：`npm i @fontsource/dm-sans`。
+3. 在 `src/fonts.ts` 里换掉对应的 import，写上要用的字重，例如 `import '@fontsource/dm-sans/latin-400.css'`。
+4. 在 `src/style.css` 里改对应的变量，字体名要和包里的 `font-family` 一致，例如把 `--sans` 里的 `"Inter"` 换成 `"DM Sans"`。
+
+字重要和 CSS 里用到的对上。CSS 请求了 600 而你只装了 400 和 700，浏览器会拿 700 来凑，不会报错，只是看起来比预期粗。
+
+## 用自己的字体文件
+
+1. 把 `.woff2` 放进 `src/fonts/`。
+2. 在 `src/style.css` 顶部写：
+   ```css
+   @font-face {
+     font-family: "MyFont";
+     src: url("./fonts/MyFont-Regular.woff2") format("woff2");
+     font-weight: 400;
+     font-display: swap;
+   }
+   ```
+3. 在 `--sans` 等变量里用 `"MyFont"`，后面保留中文备用字体。
+
+`.ttf` 或 `.otf` 要先转成 woff2。中文字体动辄几 MB，必须先裁剪：`pyftsubset 字体.ttf --text-file=用到的字.txt --flavor=woff2`，`pyftsubset` 来自 Python 的 `fonttools`。
+
+## 字体许可
+
+上面五个都是 OFL 许可，可以自托管和打包。换别的字体前先看许可，商用字体不能随网站分发。
+
+## 两个版本的差别
+
+给你自己看的单文件预览（`--mode single`）不会打包字体，因为内联以后文件会大得没法用，它继续用页头里的 Google Fonts 链接。部署到 GitHub Pages 的公开版用的是自托管字体。
+
+## 自测
+
+<Ask q="为什么我电脑上装了字体，HR 看到的却不一样？">字体由访问者的电脑提供，除非网站把字体文件一起送过去。装在自己电脑上的字体只对自己有效。</Ask>
+<Ask q="为什么中文字体要切片？">一整套中文字体有几 MB，切成按字符范围划分的小文件后，浏览器只下载页面用到的那几片。</Ask>

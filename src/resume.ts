@@ -113,40 +113,66 @@ export const projects: Record<string, Project> = {
   },
 }
 
-export type Track = 'dev' | 'content'
-export const tracks: Record<Track, {
-  label: B; target: B; summary: { zh: string[]; en: string[] }; intro: B
+export type Track = 'fullstack' | 'agent' | 'content'
+/** 每个方向一个独立页面，有自己的直链：#resume-fullstack、#resume-agent、#resume-content（后面加 -en 或 -zh 指定语言） */
+export const trackPage: Record<Track, string> = { fullstack: 'resume-fullstack', agent: 'resume-agent', content: 'resume-content' }
+
+type TrackData = {
+  target: B; intro: B; summary: { zh: string[]; en: string[] }
   projects: string[]; skills: [B, B][]
-}> = {
-  dev: {
-    label: { zh: '开发', en: 'Engineering' },
-    target: { zh: 'Python 全栈 / AI Agent 开发', en: 'Python Full-stack / AI Agent Developer' },
+}
+export const tracks: Record<Track, TrackData> = {
+  fullstack: {
+    target: { zh: 'Python 全栈开发', en: 'Python Full-stack Developer' },
     intro: {
-      zh: '前端开发背景，正在转向 Python 后端与 Agent 工程。',
-      en: 'Front-end background, moving into Python backend and agent engineering.',
+      zh: '前端开发背景，现在用 Python 做后端，用 React + TypeScript 做前端，一个人把接口、数据和页面做通。',
+      en: 'Front-end background. I now build the back end in Python and the front end in React + TypeScript, and take a feature from API to data to page on my own.',
     },
     summary: {
       zh: [
-        '有前端开发经历，现在用 Python 做后端和 Agent：独立写完一个带权限、日志和沙箱的 Agent 运行框架',
-        '做项目的方式是先写测试再写实现，出了故障先复现再改，并把过程写成文档',
-        '能读英文技术文档，中英双语',
+        '用 FastAPI + sqlite3 写接口，配 10 个 pytest 用例，覆盖校验、幂等写入和重启后数据仍在',
+        '遇到问题先复现再改：复现并记录了一次改字段后旧库不迁移、连接泄漏锁死数据库的故障',
+        '前端用 React + TypeScript + MDX，能读英文技术文档，中英双语',
       ],
       en: [
-        'Front-end experience, now building backends and agents in Python: wrote an agent harness with permissions, logging and a sandbox on my own',
-        'I write tests before implementation, reproduce failures before fixing them, and document the process',
-        'Comfortable reading English technical documentation; bilingual Chinese and English',
+        'Write APIs with FastAPI + sqlite3, backed by 10 pytest cases covering validation, idempotent writes and data surviving a restart',
+        'Reproduce before fixing: documented a failure where a schema change left the old database unmigrated and a leaked connection locked it',
+        'Front end in React + TypeScript + MDX; comfortable reading English technical documentation; bilingual Chinese and English',
       ],
     },
-    projects: ['harness', 'notes', 'confettia'],
+    projects: ['notes', 'harness', 'confettia'],
     skills: [
       [{ zh: '后端', en: 'Backend' }, { zh: 'Python、FastAPI、Pydantic、sqlite3、pytest', en: 'Python, FastAPI, Pydantic, sqlite3, pytest' }],
       [{ zh: '前端', en: 'Frontend' }, { zh: 'TypeScript、React、HTML / CSS / JavaScript', en: 'TypeScript, React, HTML / CSS / JavaScript' }],
-      [{ zh: 'LLM 与 Agent', en: 'LLM & agents' }, { zh: '工具调用、权限与沙箱、日志与用量统计、DeepSeek API', en: 'Tool calling, permissions and sandboxing, logging and usage accounting, DeepSeek API' }],
+      [{ zh: '工具', en: 'Tools' }, { zh: 'Linux / WSL2、Git / GitHub、AI 编程工具', en: 'Linux / WSL2, Git / GitHub, AI coding tools' }],
+    ],
+  },
+  agent: {
+    target: { zh: 'AI Agent 开发（Python）', en: 'AI Agent Engineer (Python)' },
+    intro: {
+      zh: '独立写完一个 Agent 运行框架，关注模型之外的那一圈：权限、错误处理、日志和沙箱。',
+      en: 'Wrote an agent harness on my own, focused on everything around the model: permissions, error handling, logging and sandboxing.',
+    },
+    summary: {
+      zh: [
+        '约 350 行 Python 实现工具调用循环：权限判断写在代码里，先写 JSONL 日志再执行，错误转成观察返回给模型',
+        '命令放进 bubblewrap 沙箱运行，沙箱自检失败就拒绝启动；超时按进程组整体终止',
+        '用 DeepSeek API 做过工具调用，也做过带对话记忆和知识库检索的 Discord AI 助手',
+      ],
+      en: [
+        'Implemented the tool-calling loop in about 350 lines of Python: permission checks in code, a JSONL log written before each action, errors returned to the model as observations',
+        'Commands run in a bubblewrap sandbox that refuses to start if its self-check fails; timeouts kill the whole process group',
+        'Used tool calling with the DeepSeek API, and built a Discord AI assistant with conversation memory and knowledge-base retrieval',
+      ],
+    },
+    projects: ['harness', 'confettia', 'notes'],
+    skills: [
+      [{ zh: 'Agent', en: 'Agents' }, { zh: '工具调用、权限与沙箱、日志与用量统计、DeepSeek API', en: 'Tool calling, permissions and sandboxing, logging and usage accounting, DeepSeek API' }],
+      [{ zh: '后端', en: 'Backend' }, { zh: 'Python、FastAPI、sqlite3、pytest', en: 'Python, FastAPI, sqlite3, pytest' }],
       [{ zh: '工具', en: 'Tools' }, { zh: 'Linux / WSL2、Git / GitHub、AI 编程工具', en: 'Linux / WSL2, Git / GitHub, AI coding tools' }],
     ],
   },
   content: {
-    label: { zh: '内容运营', en: 'Content' },
     target: { zh: '内容营销专员（AI 出海方向）/ 海外社媒运营', en: 'Content Marketing (AI going global) / Overseas Social Media' },
     intro: {
       zh: '海外社媒重度用户，有开发背景，能用代码和 AI 工具做短视频。',
