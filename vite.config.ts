@@ -7,6 +7,7 @@ import remarkMdxFrontmatter from 'remark-mdx-frontmatter'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
 export default defineConfig(({ mode }) => ({
+  base: './', // 相对路径：放在任何子目录（如 GitHub Pages 的 /仓库名/）都能用
   plugins: [
     { enforce: 'pre' as const, ...mdx({ providerImportSource: '@mdx-js/react', remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: 'frontmatter' }]] }) },
     react({ include: /\.(tsx|ts|mdx)$/ }),

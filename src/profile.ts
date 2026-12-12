@@ -7,20 +7,23 @@ import type { B } from './lang'
 
 export const profile = {
   // —— 必填 ——
-  name: { zh: '', en: '' } as B,
-  phone: '',
-  email: '',
-  available: { zh: '', en: '' } as B, // 例：一周内 / Within one week
+  name: { zh: 'Saki', en: 'Saki' } as B,
+  phone: '000-000-0000',
+  email: 'demo@example.com',
+  available: { zh: '一周内', en: 'Within one week' } as B, // 例：一周内 / Within one week
   education: {
-    school: { zh: '', en: '' } as B,
-    major: { zh: '', en: '' } as B,   // 例：计算机科学与技术 · 本科
-    period: '',                         // 例：2019.09 – 2023.06
+    school: { zh: '示例大学', en: 'Example University' } as B,
+    major: { zh: '通信工程 · 本科', en: 'Communications Engineering · B.Eng.' } as B,   // 例：计算机科学与技术 · 本科
+    period: '2019.09 - 2023.06',                         // 例：2019.09 – 2023.06
   },
   work: {
-    company: { zh: '', en: '' } as B,
+    company: { zh: '示例科技有限公司', en: 'Example Technology' } as B,
     role: { zh: '前端开发', en: 'Front-end Developer' } as B,
-    period: '',
-    points: { zh: [''], en: [''] } as { zh: string[]; en: string[] }, // 一到两句实际做过的事
+    period: '2023.09 - 2024.09',
+    points: { 
+      zh: ['使用 React 开发产品页面与交互组件，完成 API 对接及业务功能实现。'], 
+      en: ['Developed product interfaces and interactive components with React, integrating APIs and implementing business features.']
+    } as { zh: string[]; en: string[] }, // 一到两句实际做过的事
   },
   // —— 选填：留空就不显示 ——
   city: { zh: '北京', en: 'Beijing' } as B,

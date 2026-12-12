@@ -10,7 +10,7 @@ export function Portfolio() {
   const siteLink: Record<string, [string, string][]> = {
     harness: [], confettia: [],
     notes: profile.links.notesSite ? [[zh ? '在线查看' : 'Live site', profile.links.notesSite]] : [],
-    enclub: profile.links.enclub ? [[zh ? '账号主页' : 'Account', profile.links.enclub]] : [],
+    enclub: [[zh ? '9:16 视频作品' : '9:16 videos', '#portfolio-enclub'], ...(profile.links.enclub ? [[zh ? '账号主页' : 'Account', profile.links.enclub] as [string, string]] : [])],
   }
   return (
     <div className="cv">
@@ -32,7 +32,7 @@ export function Portfolio() {
                 <Metrics id={id} />
               </dl>
               <ul>{p.points[l].map(x => <li key={x}>{x}</li>)}</ul>
-              {links.length > 0 && <p className="links">{links.map(([n, u]) => <a key={n} href={u} target="_blank" rel="noreferrer">{n}</a>)}</p>}
+              {links.length > 0 && <p className="links">{links.map(([n, u]) => <a key={n} href={u} {...(u.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{n}</a>)}</p>}
             </section>
           )
         })}

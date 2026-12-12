@@ -5,8 +5,6 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "check:public": "node --experimental-strip-types scripts/check-public.ts",
-    "build:public": "npm run check:public && tsc --noEmit && VITE_SITE=public vite build",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

@@ -8,13 +8,14 @@ import { Status } from './components/Status'
 import { Ask, Problem } from './components/Blocks'
 import { Resume } from './components/Resume'
 import { Portfolio } from './components/Portfolio'
+import { EnclubVideos } from './components/EnclubVideos'
 import { useLang, setLang } from './lang'
 import { useTheme, setTheme, PUBLIC } from './theme'
 import { profile } from './profile'
 import { SECTIONS, TOPICS } from './topics'
 
 const components = {
-  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Resume, Portfolio,
+  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Resume, Portfolio, EnclubVideos,
   table: (p: object) => <div className="scroll"><table {...p} /></div>,
 }
 const KEY = 'notes.done'

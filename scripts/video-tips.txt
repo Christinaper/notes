@@ -1,0 +1,5 @@
+把成片压成适合网页的 9:16 mp4（720x1280，约 3–10 MB/条；GitHub Pages 整站建议不超过几百 MB）：
+  ffmpeg -i 原片.mp4 -vf "scale=720:-2" -c:v libx264 -crf 28 -preset veryfast -movflags +faststart -c:a aac -b:a 96k 输出.mp4
+封面图（取第 1 秒）：
+  ffmpeg -ss 1 -i 输出.mp4 -frames:v 1 -vf scale=540:-2 输出.jpg
+把两个文件放进 public/videos/，再在 src/enclub.ts 里加一条。
