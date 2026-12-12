@@ -43,7 +43,7 @@ export default function App() {
   const learnable = topic.section !== 'About' && topic.section !== 'Roadmap'
 
   return (
-    <div className="site">
+    <div className={topic.wide ? 'site wide' : 'site'}>
       <header className="top">
         <a className="brand" href={`#${TOPICS[0].id}`}>Engineering Notes</a>
         <nav className="tabs" aria-label="栏目">

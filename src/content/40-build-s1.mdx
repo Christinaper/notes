@@ -2,112 +2,153 @@
 section: "Build"
 id: "build-s1"
 order: 1
-title: "S1 拆解：一个请求怎么变成文件里的一行"
-short: "把 backend 的 sqlite3 版逐段讲一遍：路由、校验、事务、幂等"
+title: "S1 拆解：同一个请求，三个版本"
+short: "内存版、你的 sqlite3 版、重构版放在一起对照，附改字段失败的现场"
+wide: true
 ---
 
+import mem from './code/s1_memory.py?raw'
+import yours from './code/s1_yours.py?raw'
 import s1 from './code/s1_sqlite.py?raw'
 
-> 这页讲的是我按你的内存版改写的 sqlite3 版本，接口和命名沿用你的。它通过了 10 个测试（9 个原有的，加上“重启后数据还在”），但**不是你写的**。等你自己写完、测试变绿，把你的 `main.py` 给我，我们再补一节“你的版本和这里不同的地方”，到那时再标记掌握。
+> 三个版本放在一页：A 是你最早的内存版，B 是你自己写的 sqlite3 版，C 是我改写的版本。**学到的东西在对比里**：同一个请求，在三份代码里走的路不一样。点时序图的每一步，右边会跳到对应的代码行，下面的方框里是当时真实的请求、SQL 或报错。
 
-<Problem>内存版重启就丢数据。换成 sqlite3 以后，<strong>数据落在一个文件里，进程怎么重启它都在</strong>。看懂这一页，要能回答三个问题：请求从哪里进来，数据怎么落到文件，哪一行让它是幂等的。</Problem>
+<Problem>看懂这一页，要能回答三个问题：<strong>请求从哪里进来，数据怎么落到文件，哪一行让它是幂等的</strong>。再加一个你已经亲身碰到的：表结构改了，为什么旧库不会跟着变。</Problem>
 
-## 一个请求的四种走法
+## 同一个请求，三个版本
+
+先看 `PUT /progress/python`。切换上面的标签，A、B、C 的路径是一样的，只是最右边那条线上的东西不同。
 
 <Flow
-  actors={['客户端', 'FastAPI + Pydantic', 'db()', 'notes.db']}
+  actors={['客户端', '路由函数', '存储']}
   scenarios={[
-    { name: 'PUT 成功', steps: [
-      { from: 0, to: 1, label: 'PUT /progress/python {done: true}', note: '路径里的 python 变成函数参数 item_id，请求体交给 Pydantic。' },
-      { from: 1, to: 1, label: '校验请求体', note: '把 JSON 变成 ProgressUpdate 对象。不合法就到此为止，路由函数不会运行。' },
-      { from: 1, to: 2, label: 'with db()', note: '路由函数开始运行，打开一个数据库连接。' },
-      { from: 2, to: 3, label: 'insert ... on conflict', note: '值通过 ? 占位符传入，不拼进 SQL 字符串。已存在就更新，不存在就插入。' },
-      { from: 2, to: 2, label: 'commit + close', note: '离开 with 块，正常结束就提交，再关闭连接。', kind: 'ok' },
-      { from: 1, to: 0, label: '200 {id, done}', note: '返回的是请求里的值，和库里一致。', kind: 'ok' },
+    { name: 'A 内存版', file: 's1_memory.py', code: mem, steps: [
+      { from: 0, to: 1, label: 'PUT /progress/python', payload: '{"done": true}', at: [27, 28], note: '装饰器把路径和函数连起来，{item_id} 变成参数。请求体先交给 ProgressUpdate 校验，通过了函数才运行。', evidence: 'PUT /progress/python\nContent-Type: application/json\n\n{"done": true}' },
+      { from: 1, to: 2, label: '改字典', payload: 'progress_items["python"]', at: [29, 29], note: '一行赋值。已有就覆盖，没有就新增，所以天然幂等。', evidence: 'progress_items = {"python": {"done": True}}' },
+      { from: 2, to: 1, label: '重启 → 清空', payload: '字典回到 {}', kind: 'wait', at: [15, 15], note: '这个字典活在进程的内存里。进程一重启，它重新执行 progress_items = {}，数据没了。', evidence: 'GET /progress\n→ []' },
+      { from: 1, to: 0, label: '200', payload: '{id, done}', kind: 'ok', at: [30, 30], note: '返回请求里的值。', evidence: '{"id": "python", "done": true}' },
     ] },
-    { name: '格式错误', steps: [
-      { from: 0, to: 1, label: 'PUT {done: "maybe"}', note: '字符串 maybe 不是布尔值。' },
-      { from: 1, to: 1, label: '校验失败', note: 'Pydantic 抛出校验错误。', kind: 'fail' },
-      { from: 1, to: 0, label: '422', note: '路由函数没运行，数据库连接都没打开。', kind: 'fail' },
+    { name: 'B 你的 sqlite3', file: 's1_yours.py', code: yours, steps: [
+      { from: 0, to: 1, label: 'PUT /progress/python', payload: '{"done": true}', at: [70, 71], note: '入口和 A 一模一样，校验也在函数运行之前。', evidence: 'PUT /progress/python\n{"done": true}' },
+      { from: 1, to: 2, label: 'connect', payload: 'sqlite3.connect(notes.db)', at: [72, 72], note: '每个请求自己打开一个连接。SQLite 里这很便宜。', evidence: 'DATABASE_PATH = "./notes.db"' },
+      { from: 1, to: 2, label: 'INSERT … ON CONFLICT', payload: "('python', True)", at: [73, 80], note: '一条语句完成“有就更新，没有就插入”，幂等就靠这一句。值走 ? 占位符，不拼进 SQL。True 传进去会被当成 1。', evidence: "INSERT INTO progress (id, done)\nVALUES ('python', 1)\nON CONFLICT(id) DO UPDATE SET done = excluded.done" },
+      { from: 1, to: 2, label: 'commit + close', at: [82, 83], note: '提交后关闭连接。写在最后两行，所以前面任何一行出错，这两行都跑不到。这是后面“改字段”那一页的伏笔。', kind: 'ok', evidence: 'notes.db  progress\n  id      done\n  python  1' },
+      { from: 1, to: 0, label: '200', payload: '{id, done}', at: [85, 85], kind: 'ok', note: '返回的是请求里的值，和库里一致。' },
     ] },
-    { name: '写到一半出错', steps: [
-      { from: 1, to: 2, label: 'with db()', note: '假设路由函数里在 insert 之后又抛了异常。' },
-      { from: 2, to: 3, label: 'insert', note: '语句执行了，但事务还没提交。' },
-      { from: 1, to: 1, label: 'raise', note: '后面的代码出错。', kind: 'fail' },
-      { from: 2, to: 3, label: 'rollback', note: '异常传过 with conn，自动回滚，刚才的 insert 作废。', kind: 'ok' },
-      { from: 1, to: 0, label: '500', note: '异常继续向上，客户端收到服务器错误；文件里没有半截数据。', kind: 'wait' },
-    ] },
-    { name: '重启之后', steps: [
-      { from: 1, to: 1, label: '进程重启', note: '内存清空，内存版的数据到这里就没了。', kind: 'wait' },
-      { from: 1, to: 3, label: 'init_db()：create table if not exists', note: '导入模块时执行。表已经在，什么也不改。' },
-      { from: 0, to: 1, label: 'GET /progress', note: '重启后的第一个请求。' },
-      { from: 1, to: 3, label: 'select id, done', note: '读的是文件，不是内存。' },
-      { from: 3, to: 0, label: '数据还在', note: 'python 那一行回来了。', kind: 'ok' },
+    { name: 'C 重构版', file: 's1_sqlite.py', code: s1, steps: [
+      { from: 0, to: 1, label: 'PUT /progress/python', payload: '{"done": true}', at: [62, 63], note: '入口不变。', evidence: 'PUT /progress/python\n{"done": true}' },
+      { from: 1, to: 2, label: 'with db()', payload: '打开连接 + 事务', at: [64, 64], note: 'db() 把“打开、提交或回滚、关闭”写在一处。5 个路由都不用再重复这几行。', evidence: '@contextmanager\ndef db():\n    conn = sqlite3.connect(DB_PATH)\n    try:\n        with conn: yield conn\n    finally:\n        conn.close()' },
+      { from: 1, to: 2, label: 'insert … on conflict', payload: "('python', 1)", at: [65, 69], note: '语句和 B 一样。区别是 int(data.done) 明确转成了 0/1。', evidence: "insert into progress (id, done) values ('python', 1)\non conflict(id) do update set done = excluded.done" },
+      { from: 1, to: 2, label: '离开 with', payload: 'commit，finally close', at: [64, 69], kind: 'ok', note: '正常离开就提交，抛异常就回滚。不管哪种，连接都会关。' },
+      { from: 1, to: 0, label: '200', payload: '{id, done}', at: [70, 70], kind: 'ok', note: '返回。' },
     ] },
   ]}
 />
 
-## 代码走读
+## 改字段之后：你碰到的那件事
+
+你给 `created_at` 加了 `NOT NULL DEFAULT CURRENT_TIMESTAMP`，然后只能删库。下面是我把它复现出来的过程：旧库里 `checkins.created_at` 是 `TEXT NOT NULL`、没有默认值，跑你现在的代码。
+
+<Flow
+  actors={['客户端', '路由函数', 'notes.db']}
+  scenarios={[
+    { name: '第一次 POST', file: 's1_yours.py', code: yours, steps: [
+      { from: 1, to: 2, label: '启动：CREATE TABLE IF NOT EXISTS', payload: '表已存在，跳过', at: [19, 43], kind: 'wait', note: '这句只检查表名。表已经在，整句什么也不做，新的默认值没有生效。旧表的结构原封不动。', evidence: 'checkins 现在的结构:\n  created_at TEXT NOT NULL      ← 没有 DEFAULT\n\n你的代码里写的是:\n  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP' },
+      { from: 0, to: 1, label: 'POST /checkins', payload: '{"energy":3,"note":"x"}', at: [91, 92], note: '请求本身没问题，校验通过。', evidence: 'POST /checkins\n{"energy": 3, "note": "x"}' },
+      { from: 1, to: 2, label: 'INSERT (energy, note)', payload: '没写 created_at', at: [96, 102], note: '你的 INSERT 不再给 created_at 值，指望库里的默认值。可旧表没有默认值，又不允许为空。', evidence: 'INSERT INTO checkins (energy, note) VALUES (3, \'x\')' },
+      { from: 2, to: 1, label: 'IntegrityError', payload: 'NOT NULL constraint failed', at: [96, 102], kind: 'fail', note: '数据库拒绝了这一行，异常从第 96 行抛出。', evidence: 'sqlite3.IntegrityError:\n  NOT NULL constraint failed: checkins.created_at' },
+      { from: 1, to: 0, label: '500', payload: '用时 0.013 s', at: [112, 112], kind: 'fail', note: '客户端收到 500。注意第 111、112 行的 commit 和 close 一行都没跑到：连接没关，也没回滚。', evidence: 'HTTP 500 Internal Server Error  (0.013 s)' },
+    ] },
+    { name: '第二次 POST', file: 's1_yours.py', code: yours, steps: [
+      { from: 0, to: 1, label: 'POST /checkins', payload: '同样的请求', at: [91, 92], note: '再发一次，或者换成别的请求。', evidence: 'POST /checkins\n{"energy": 3, "note": "y"}' },
+      { from: 1, to: 2, label: 'connect + INSERT', payload: '等待写锁…', at: [93, 102], kind: 'wait', note: '上一次失败的连接还开着，手里还握着这个文件的写锁。新连接要写，只能等。SQLite 默认等 5 秒。', evidence: '等待 ≈ 5.0 s' },
+      { from: 2, to: 1, label: 'OperationalError', payload: 'database is locked', at: [96, 102], kind: 'fail', note: '5 秒到了还拿不到锁，放弃。', evidence: 'sqlite3.OperationalError: database is locked' },
+      { from: 1, to: 0, label: '500', payload: '用时 ≈ 5.0 s', at: [112, 112], kind: 'fail', note: '第二次、第三次都是 500，每次 5 秒。连一个无关的 PUT /progress/python 也失败，因为锁是整个文件的。重启服务才恢复，因为进程一退出连接就被回收了。', evidence: 'PUT /progress/python → 500 (≈ 5 s)\nGET /progress        → 200  （读不受写锁影响）' },
+    ] },
+  ]}
+/>
+
+这个故事里有两个问题叠在一起，要分开看：
+
+1. **表结构没有迁移机制。** `CREATE TABLE IF NOT EXISTS` 只看表名，表在就跳过；SQLite 又不能直接改一个已有列的默认值或 NOT NULL，要改只能新建表、拷数据、删旧表、改名。所以“改字段只能删库重建”这个感觉是对的。
+2. **一次失败拖垮整个服务。** 不是字段的问题，是第 93 行以后没有 `try/finally`，出错时 `close()` 不执行。C 版的 `db()` 就是为这个写的。
+
+### 改表结构有几条路
+
+| 做法 | 适合 | 代价 |
+|---|---|---|
+| 开发期直接删库重建 | 现在（S1），数据可以丢 | 数据全没 |
+| 自己维护版本号：`PRAGMA user_version` 加一个有序的迁移列表，启动时从当前版本往后跑 | 想弄明白迁移是什么 | 要自己写，十几行 |
+| Alembic | S2 换 PostgreSQL 以后 | 多一个工具，但这是业界默认做法 |
+
+建议是 S1 先删库，把“迁移”当作 S2 的第一个任务。到时候你亲手写一次 `user_version` 版，再换 Alembic，就知道它替你做了什么。
+
+## 三个版本放在一起
+
+| | A 内存 | B 你的 sqlite3 | C 重构 |
+|---|---|---|---|
+| 数据在哪 | `progress_items` 字典 | `notes.db` 文件 | `notes.db` 文件 |
+| 重启后 | 没了 | 还在 | 还在 |
+| 幂等 | 字典赋值 | `ON CONFLICT DO UPDATE` | `on conflict do update` |
+| 连接怎么管 | 没有连接 | 每个路由自己 connect、commit、close | `with db()` 统一管 |
+| 出错时 | 无事务 | **连接泄漏，持有写锁** | 回滚并关闭 |
+| 时间戳 | Python，带时区 | 数据库 `CURRENT_TIMESTAMP`（UTC，没有时区标记） | Python，带时区 |
+| 返回的内容 | 请求里的值 | 刚写入的那一行（`SELECT … WHERE id = ?`） | 请求里的值 |
+| 测试 | 9 绿，“重启”测试红 | 10 绿 | 10 绿 |
+
+## 你这版写得好的地方
+
+- 时间戳交给数据库的 `DEFAULT CURRENT_TIMESTAMP`，应用里少一处出错的可能。
+- POST 后再 `SELECT … WHERE id = ?`，返回的就是库里真的存下的东西，不是“我以为存了的”。
+- `COUNT(*) AS total`、`COALESCE(SUM(done), 0) AS done`，列名清楚，空表也得到 0。
+- 10 个测试全绿，包括“重启后数据还在”。
+
+## 这版要改的地方
+
+| 问题 | 为什么 | 怎么改 |
+|---|---|---|
+| 没有 `try/finally` 或 `with` | 一次失败泄漏连接，锁住全库（上面复现过） | 抽成 `db()` 上下文管理器，或者至少 `try/finally` |
+| 5 个路由重复 connect、commit、close | 改一处要改五处，漏一处就是上面那个 bug | 同上，一个 `db()` |
+| `GET /progress` 没有 `ORDER BY` | 不排序时顺序没有保证，我这里恰好是插入顺序 | `ORDER BY id` |
+| `CURRENT_TIMESTAMP` 是 `2026-12-12 07:18:49` | 这是 UTC，但没有时区标记。前端 `new Date()` 可能按本地时间解析，差 8 小时 | S3 写前端时记得处理，或者统一用 ISO 带 `Z` |
+| 第 49 行遗留 `progress_items = {}`，第 44 行 TODO | 已经没用了 | 删掉 |
+| 缩进 2 个空格 | Python 社区默认 4 个 | `ruff format` 一次搞定 |
+
+## 代码走读（C 版）
 
 <Walk code={s1} steps={[
   { at: [14, 14], title: '数据库地址', note: '从环境变量读，没有就用 ./notes.db。removeprefix 去掉 sqlite:/// 前缀，剩下文件路径。它在导入模块时执行，所以测试靠 reload 模块来换成临时数据库。' },
-  { at: [19, 27], title: 'db()：管连接和事务', note: '@contextmanager 把“进入”和“退出”写成一个函数，yield 之前是进入，之后是退出。with conn 在正常结束时 commit，抛异常时 rollback，但不会关闭连接，所以 finally 里要自己 close。' },
-  { at: [30, 40], title: '建表', note: 'create table if not exists：表已存在就不动，所以可以每次启动都执行。SQLite 没有布尔类型，done 存 0 或 1。checkins 的 id 用 autoincrement，由数据库发号，替代内存版的 next_id。' },
-  { at: [43, 43], title: '导入时就建好', note: '模块被导入时执行一次，第一个请求到来之前表就在了。这是个副作用，更规范的做法是 FastAPI 的 lifespan，S2 再改。' },
-  { at: [51, 55], title: 'GET /progress', note: 'select 出来的是 Row 对象，可以按列名取值。数据库里 done 是 0 或 1，返回前用 bool() 转回布尔值，否则测试里的 True 对不上 1。' },
-  { at: [58, 59], title: '请求体的形状', note: '函数还没跑，FastAPI 先按这个类校验。done 不是布尔值就直接 422。你的内存版里这一段是对的。' },
-  { at: [62, 70], title: 'PUT：幂等在这里', note: '一条语句完成“有就更新，没有就插入”。做一次和做十次结果一样，这就是幂等。如果先 select 再决定 insert 还是 update，两步之间别的请求可能插进来。' },
-  { at: [73, 75], title: '签到的校验', note: 'energy 限制在 1 到 5，note 限制在 500 字符内。规则写在模型里，路由里不用再写 if。' },
-  { at: [78, 86], title: 'POST /checkins', note: 'created_at 在 Python 里生成并带上时区。新行的 id 用 cur.lastrowid 取，不再需要全局计数。**data.model_dump() 把校验后的字段展开进返回值。' },
-  { at: [89, 98], title: 'GET /status', note: '数完成数交给 SQL：count 和 sum 一次出结果，coalesce 让空表时得到 0 而不是 None。最新的签到用 order by id desc limit 1，没有记录时 fetchone 返回 None，所以最后要判断。' },
+  { at: [19, 27], title: 'db()：管连接和事务', note: '@contextmanager 把“进入”和“退出”写成一个函数，yield 之前是进入，之后是退出。with conn 在正常结束时 commit，抛异常时 rollback，但不会关闭连接，所以 finally 里要自己 close。这几行就是 B 版缺的东西。' },
+  { at: [30, 40], title: '建表', note: 'create table if not exists：表已存在就不动，所以可以每次启动都执行，也因此改不了旧表。SQLite 没有布尔类型，done 存 0 或 1。' },
+  { at: [43, 43], title: '导入时就建好', note: '模块被导入时执行一次。这是个副作用，更规范的做法是 FastAPI 的 lifespan，S2 再改。' },
+  { at: [51, 55], title: 'GET /progress', note: 'select 出来的是 Row 对象，可以按列名取值。done 是 0 或 1，返回前用 bool() 转回布尔值。' },
+  { at: [62, 70], title: 'PUT：幂等在这里', note: '一条语句完成“有就更新，没有就插入”。先 select 再决定 insert 还是 update 的话，两步之间别的请求可能插进来。' },
+  { at: [78, 86], title: 'POST /checkins', note: '新行的 id 用 cur.lastrowid 取，不再需要全局计数。**data.model_dump() 展开校验后的字段。' },
+  { at: [89, 98], title: 'GET /status', note: '数完成数交给 SQL：count 和 sum 一次出结果，coalesce 让空表得到 0。最新签到 order by id desc limit 1，没有记录时返回 None。' },
 ]} />
-
-## 从内存版到 sqlite 版，换掉了什么
-
-| 内存版 | sqlite 版 | 为什么 |
-|---|---|---|
-| `progress_items` 字典 | `progress` 表 | 重启不丢 |
-| `next_id` 全局计数 | `autoincrement` 和 `lastrowid` | 由数据库发号，多个进程也不会重复 |
-| `checkin_items[-1]` | `order by id desc limit 1` | 让数据库找最新的一条 |
-| 在 Python 里遍历数完成数 | SQL 里 `count` 和 `sum` | 数据多了不必全部读进 Python |
-| 直接改字典 | 一条 upsert 语句 | 避免先查后写的竞态 |
 
 ## 用 TypeScript 对照
 
 | Python / SQL | 作用 | TS 里的对应 |
 |---|---|---|
-| `@contextmanager` 加 `yield` | 把进入和退出写成一个函数 | 没有完全对应的写法，最接近 `try / finally` 或 `using` |
+| `@contextmanager` 加 `yield` | 把进入和退出写成一个函数 | 最接近 `try / finally` 或 `using` |
 | `?` 占位符 | 参数交给数据库，不拼进字符串 | 各个数据库驱动里的参数化查询 |
-| `s.removeprefix(p)` | 去掉开头的固定前缀 | `s.startsWith(p) ? s.slice(p.length) : s` |
 | `{"id": x, **data.model_dump()}` | 展开字典 | `{ id: x, ...data }` |
 | `dict(row)` | 把一行变成字典 | `Object.fromEntries(...)` |
 
-## 三个问题的答案
-
-1. **请求从哪里进来？** `@app.put("/progress/{item_id}")` 把路径和函数连起来（第 62 行），请求体先由 `ProgressUpdate` 校验（第 58–59 行），之后函数才运行。
-2. **数据怎么落到文件？** `with db()` 打开连接和事务（第 19–27 行），`conn.execute` 写入（第 65–69 行），离开 `with` 时 commit。
-3. **哪一行让它幂等？** `on conflict(id) do update`（第 66–67 行）。
-
 ## 我验证过的
 
-- 10 个测试全部通过，包括“重启后数据还在”。
-- 用 `x'); drop table progress;--` 当作 id 请求，它只是被存成一个普通字符串，表没有被破坏。这是因为值走的是 `?` 占位符。
-- 连续 200 次请求，没有出现连接泄漏的警告。
-
-## 这版还差什么
-
-| 不足 | 什么时候解决 |
-|---|---|
-| 每次请求新建连接。SQLite 里这很便宜，换了 PostgreSQL 就需要连接池 | [S2](#road-route) |
-| 表结构没有迁移机制，改字段只能删库重建 | S2，Alembic |
-| `init_db()` 在导入时运行，是个副作用 | S2，lifespan |
-| 没有登录，谁都能改进度 | S3 |
-
-换成 PostgreSQL 时，大部分接口代码不用动，要变的是：连接方式、占位符写法（改用 SQLAlchemy 后统一）、布尔值不再存 0 和 1，以及并发写入的行为。
+- B、C 各 10 个测试全部通过，A 只有 9 个（“重启后数据还在”没过，这正是它该红的地方）。
+- 用 `x'); drop table progress;--` 当 id 请求，只是被存成普通字符串，表没被破坏。
+- 改字段的失败是在真的 uvicorn 上复现的：第一次 500 用时 0.013 秒，第二、三次各 5 秒，之后无关的 PUT 也 500。
 
 ## 自测
 
-<Ask q="为什么 with conn 之后还要自己 conn.close()？">sqlite3 的 with 只管事务，提交或回滚，不会关闭连接。不关的话连接会一直占着，请求多了就泄漏。</Ask>
-<Ask q="为什么用 on conflict，不先 select 再决定 insert 还是 update？">两步之间有空隙，另一个请求可能在这时插入同一个 id，结果就会重复或报错。一条语句由数据库保证原子性。</Ask>
-<Ask q="为什么 DB_PATH 在导入时读取，有什么代价？">测试可以 reload 模块来换成临时数据库。代价是：运行中改环境变量不会生效，要重启服务。</Ask>
-<Ask q="SQL 注入是怎么防住的？">值通过 ? 占位符传给数据库，数据库把它当作数据而不是 SQL 代码。千万不要用 f-string 把用户输入拼进 SQL。</Ask>
+<Ask q="为什么 CREATE TABLE IF NOT EXISTS 没让新默认值生效？">它只检查表名。表已经在，整句跳过，表结构不会被比较，更不会被修改。</Ask>
+<Ask q="为什么一次 IntegrityError 之后，连无关的请求也会失败？">B 版出错时 close() 没执行，连接还握着文件的写锁。别的请求要写，等 5 秒后得到 database is locked。</Ask>
+<Ask q="哪一行让 PUT 幂等？">ON CONFLICT(id) DO UPDATE。一条语句由数据库保证原子性，做一次和做十次结果一样。</Ask>
+<Ask q="为什么用 ? 占位符，不用 f-string 拼 SQL？">值作为数据传给数据库，不会被当成 SQL 代码，这就防住了注入。</Ask>
+
+## 掌握标记
+
+等你能不看页面回答上面三个问题（请求从哪进来、数据怎么落到文件、哪一行幂等），再在侧边栏把它标成已掌握。

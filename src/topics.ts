@@ -6,7 +6,7 @@ export const SECTION_ORDER: Section[] = ['Roadmap', 'Job Search', 'Harness', 'Bu
 
 export type Meta = {
   id: string; order: number; title: string; short: string; section: Section
-  layer?: string; must?: boolean; roles?: string; verified?: string
+  layer?: string; must?: boolean; roles?: string; verified?: string; wide?: boolean
 }
 
 const mods = import.meta.glob<{ default: ComponentType; frontmatter: Meta }>('./content/*.mdx', { eager: true })
