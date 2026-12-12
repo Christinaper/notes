@@ -1,0 +1,113 @@
+---
+section: "Build"
+id: "build-s1"
+order: 1
+title: "S1 拆解：一个请求怎么变成文件里的一行"
+short: "把 backend 的 sqlite3 版逐段讲一遍：路由、校验、事务、幂等"
+---
+
+import s1 from './code/s1_sqlite.py?raw'
+
+> 这页讲的是我按你的内存版改写的 sqlite3 版本，接口和命名沿用你的。它通过了 10 个测试（9 个原有的，加上“重启后数据还在”），但**不是你写的**。等你自己写完、测试变绿，把你的 `main.py` 给我，我们再补一节“你的版本和这里不同的地方”，到那时再标记掌握。
+
+<Problem>内存版重启就丢数据。换成 sqlite3 以后，<strong>数据落在一个文件里，进程怎么重启它都在</strong>。看懂这一页，要能回答三个问题：请求从哪里进来，数据怎么落到文件，哪一行让它是幂等的。</Problem>
+
+## 一个请求的四种走法
+
+<Flow
+  actors={['客户端', 'FastAPI + Pydantic', 'db()', 'notes.db']}
+  scenarios={[
+    { name: 'PUT 成功', steps: [
+      { from: 0, to: 1, label: 'PUT /progress/python {done: true}', note: '路径里的 python 变成函数参数 item_id，请求体交给 Pydantic。' },
+      { from: 1, to: 1, label: '校验请求体', note: '把 JSON 变成 ProgressUpdate 对象。不合法就到此为止，路由函数不会运行。' },
+      { from: 1, to: 2, label: 'with db()', note: '路由函数开始运行，打开一个数据库连接。' },
+      { from: 2, to: 3, label: 'insert ... on conflict', note: '值通过 ? 占位符传入，不拼进 SQL 字符串。已存在就更新，不存在就插入。' },
+      { from: 2, to: 2, label: 'commit + close', note: '离开 with 块，正常结束就提交，再关闭连接。', kind: 'ok' },
+      { from: 1, to: 0, label: '200 {id, done}', note: '返回的是请求里的值，和库里一致。', kind: 'ok' },
+    ] },
+    { name: '格式错误', steps: [
+      { from: 0, to: 1, label: 'PUT {done: "maybe"}', note: '字符串 maybe 不是布尔值。' },
+      { from: 1, to: 1, label: '校验失败', note: 'Pydantic 抛出校验错误。', kind: 'fail' },
+      { from: 1, to: 0, label: '422', note: '路由函数没运行，数据库连接都没打开。', kind: 'fail' },
+    ] },
+    { name: '写到一半出错', steps: [
+      { from: 1, to: 2, label: 'with db()', note: '假设路由函数里在 insert 之后又抛了异常。' },
+      { from: 2, to: 3, label: 'insert', note: '语句执行了，但事务还没提交。' },
+      { from: 1, to: 1, label: 'raise', note: '后面的代码出错。', kind: 'fail' },
+      { from: 2, to: 3, label: 'rollback', note: '异常传过 with conn，自动回滚，刚才的 insert 作废。', kind: 'ok' },
+      { from: 1, to: 0, label: '500', note: '异常继续向上，客户端收到服务器错误；文件里没有半截数据。', kind: 'wait' },
+    ] },
+    { name: '重启之后', steps: [
+      { from: 1, to: 1, label: '进程重启', note: '内存清空，内存版的数据到这里就没了。', kind: 'wait' },
+      { from: 1, to: 3, label: 'init_db()：create table if not exists', note: '导入模块时执行。表已经在，什么也不改。' },
+      { from: 0, to: 1, label: 'GET /progress', note: '重启后的第一个请求。' },
+      { from: 1, to: 3, label: 'select id, done', note: '读的是文件，不是内存。' },
+      { from: 3, to: 0, label: '数据还在', note: 'python 那一行回来了。', kind: 'ok' },
+    ] },
+  ]}
+/>
+
+## 代码走读
+
+<Walk code={s1} steps={[
+  { at: [14, 14], title: '数据库地址', note: '从环境变量读，没有就用 ./notes.db。removeprefix 去掉 sqlite:/// 前缀，剩下文件路径。它在导入模块时执行，所以测试靠 reload 模块来换成临时数据库。' },
+  { at: [19, 27], title: 'db()：管连接和事务', note: '@contextmanager 把“进入”和“退出”写成一个函数，yield 之前是进入，之后是退出。with conn 在正常结束时 commit，抛异常时 rollback，但不会关闭连接，所以 finally 里要自己 close。' },
+  { at: [30, 40], title: '建表', note: 'create table if not exists：表已存在就不动，所以可以每次启动都执行。SQLite 没有布尔类型，done 存 0 或 1。checkins 的 id 用 autoincrement，由数据库发号，替代内存版的 next_id。' },
+  { at: [43, 43], title: '导入时就建好', note: '模块被导入时执行一次，第一个请求到来之前表就在了。这是个副作用，更规范的做法是 FastAPI 的 lifespan，S2 再改。' },
+  { at: [51, 55], title: 'GET /progress', note: 'select 出来的是 Row 对象，可以按列名取值。数据库里 done 是 0 或 1，返回前用 bool() 转回布尔值，否则测试里的 True 对不上 1。' },
+  { at: [58, 59], title: '请求体的形状', note: '函数还没跑，FastAPI 先按这个类校验。done 不是布尔值就直接 422。你的内存版里这一段是对的。' },
+  { at: [62, 70], title: 'PUT：幂等在这里', note: '一条语句完成“有就更新，没有就插入”。做一次和做十次结果一样，这就是幂等。如果先 select 再决定 insert 还是 update，两步之间别的请求可能插进来。' },
+  { at: [73, 75], title: '签到的校验', note: 'energy 限制在 1 到 5，note 限制在 500 字符内。规则写在模型里，路由里不用再写 if。' },
+  { at: [78, 86], title: 'POST /checkins', note: 'created_at 在 Python 里生成并带上时区。新行的 id 用 cur.lastrowid 取，不再需要全局计数。**data.model_dump() 把校验后的字段展开进返回值。' },
+  { at: [89, 98], title: 'GET /status', note: '数完成数交给 SQL：count 和 sum 一次出结果，coalesce 让空表时得到 0 而不是 None。最新的签到用 order by id desc limit 1，没有记录时 fetchone 返回 None，所以最后要判断。' },
+]} />
+
+## 从内存版到 sqlite 版，换掉了什么
+
+| 内存版 | sqlite 版 | 为什么 |
+|---|---|---|
+| `progress_items` 字典 | `progress` 表 | 重启不丢 |
+| `next_id` 全局计数 | `autoincrement` 和 `lastrowid` | 由数据库发号，多个进程也不会重复 |
+| `checkin_items[-1]` | `order by id desc limit 1` | 让数据库找最新的一条 |
+| 在 Python 里遍历数完成数 | SQL 里 `count` 和 `sum` | 数据多了不必全部读进 Python |
+| 直接改字典 | 一条 upsert 语句 | 避免先查后写的竞态 |
+
+## 用 TypeScript 对照
+
+| Python / SQL | 作用 | TS 里的对应 |
+|---|---|---|
+| `@contextmanager` 加 `yield` | 把进入和退出写成一个函数 | 没有完全对应的写法，最接近 `try / finally` 或 `using` |
+| `?` 占位符 | 参数交给数据库，不拼进字符串 | 各个数据库驱动里的参数化查询 |
+| `s.removeprefix(p)` | 去掉开头的固定前缀 | `s.startsWith(p) ? s.slice(p.length) : s` |
+| `{"id": x, **data.model_dump()}` | 展开字典 | `{ id: x, ...data }` |
+| `dict(row)` | 把一行变成字典 | `Object.fromEntries(...)` |
+
+## 三个问题的答案
+
+1. **请求从哪里进来？** `@app.put("/progress/{item_id}")` 把路径和函数连起来（第 62 行），请求体先由 `ProgressUpdate` 校验（第 58–59 行），之后函数才运行。
+2. **数据怎么落到文件？** `with db()` 打开连接和事务（第 19–27 行），`conn.execute` 写入（第 65–69 行），离开 `with` 时 commit。
+3. **哪一行让它幂等？** `on conflict(id) do update`（第 66–67 行）。
+
+## 我验证过的
+
+- 10 个测试全部通过，包括“重启后数据还在”。
+- 用 `x'); drop table progress;--` 当作 id 请求，它只是被存成一个普通字符串，表没有被破坏。这是因为值走的是 `?` 占位符。
+- 连续 200 次请求，没有出现连接泄漏的警告。
+
+## 这版还差什么
+
+| 不足 | 什么时候解决 |
+|---|---|
+| 每次请求新建连接。SQLite 里这很便宜，换了 PostgreSQL 就需要连接池 | [S2](#road-route) |
+| 表结构没有迁移机制，改字段只能删库重建 | S2，Alembic |
+| `init_db()` 在导入时运行，是个副作用 | S2，lifespan |
+| 没有登录，谁都能改进度 | S3 |
+
+换成 PostgreSQL 时，大部分接口代码不用动，要变的是：连接方式、占位符写法（改用 SQLAlchemy 后统一）、布尔值不再存 0 和 1，以及并发写入的行为。
+
+## 自测
+
+<Ask q="为什么 with conn 之后还要自己 conn.close()？">sqlite3 的 with 只管事务，提交或回滚，不会关闭连接。不关的话连接会一直占着，请求多了就泄漏。</Ask>
+<Ask q="为什么用 on conflict，不先 select 再决定 insert 还是 update？">两步之间有空隙，另一个请求可能在这时插入同一个 id，结果就会重复或报错。一条语句由数据库保证原子性。</Ask>
+<Ask q="为什么 DB_PATH 在导入时读取，有什么代价？">测试可以 reload 模块来换成临时数据库。代价是：运行中改环境变量不会生效，要重启服务。</Ask>
+<Ask q="SQL 注入是怎么防住的？">值通过 ? 占位符传给数据库，数据库把它当作数据而不是 SQL 代码。千万不要用 f-string 把用户输入拼进 SQL。</Ask>

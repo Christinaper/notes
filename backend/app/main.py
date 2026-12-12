@@ -5,82 +5,139 @@
   (测试会给每个用例一个临时数据库,所以不要把路径写死)。
 - 先用标准库 sqlite3 做,S2 再换成 SQLAlchemy + PostgreSQL。
 """
+import os
+import sqlite3
+
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
-from datetime import datetime, timezone
 
 app = FastAPI()
-next_id = 1
-checkin_items = []
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./notes.db")
+DATABASE_PATH = DATABASE_URL.removeprefix("sqlite:///")
+
+def init_db():
+  conn = sqlite3.connect(DATABASE_PATH)
+
+  conn.execute("""
+    CREATE TABLE IF NOT EXISTS progress (
+      id TEXT PRIMARY KEY,
+      done INTEGER NOT NULL
+    )
+  """)
+
+  conn.execute("""
+    CREATE TABLE IF NOT EXISTS checkins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      energy INTEGER NOT NULL,
+      note TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  """)
+
+  conn.commit()
+  conn.close()
+
+
+init_db()
 
 # TODO: 一个一个让测试变绿,从 test_health 开始。
 @app.get("/health")
 def health():
   return { "status": "ok" }
 
-progress_items = {}
-
 @app.get("/progress")
 def progress():
-  return [
-    {"id": item_id, **item}
-    for item_id, item in progress_items.items()
-  ]
+  conn = sqlite3.connect(DATABASE_PATH)
+  conn.row_factory = sqlite3.Row
+  
+  rows = conn.execute(
+    "SELECT id, done FROM progress"
+  ).fetchall()
 
-# @app.put("/progress/{item_id}")
-# def put_progress(item_id: str, data: dict):
-#   progress_items[item_id] = data
-#   return {"id": item_id, **data}
+  conn.close()
+
+  return [
+    {"id": row["id"], "done": bool(row["done"])}
+    for row in rows
+  ]
 
 class ProgressUpdate(BaseModel):
   done: bool
 
 @app.put("/progress/{item_id}")
 def put_progress(item_id: str, data: ProgressUpdate):
-  progress_items[item_id] = data.model_dump()
+  conn = sqlite3.connect(DATABASE_PATH)
+  conn.execute(
+    """
+    INSERT INTO progress (id, done)
+    VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET done = excluded.done
+    """,
+    (item_id, data.done)
+  )
+
+  conn.commit()
+  conn.close()
+
   return {"id": item_id, **data.model_dump()}
 
 class CheckinCreate(BaseModel):
-  # energy: list
   energy: int = Field(ge=1, le=5)
   note: str
 
 @app.post("/checkins", status_code=201)
 def checkins(data: CheckinCreate):
-  global next_id
+  conn = sqlite3.connect(DATABASE_PATH)
+  conn.row_factory = sqlite3.Row
 
-  checkin_id = next_id
-  next_id += 1
-  created_at = datetime.now(timezone.utc).isoformat()
-  # print(data.model_dump())
-  # return {**data.model_dump()}
-  # print("生成的 checkin:", {
-  #   "id": checkin_id,
-  #   **data.model_dump(),
-  #   "created_at": created_at
-  # })
-  checkin = {
-    "id": checkin_id,
-    **data.model_dump(),
-    "created_at": created_at
-  } 
-  checkin_items.append(checkin)
+  cursor = conn.execute(
+    """
+    INSERT INTO checkins (energy, note)
+    VALUES (?, ?)
+    """,
+    (data.energy, data.note)
+  )
 
-  return checkin
+  checkin_id = cursor.lastrowid
+
+  row = conn.execute(
+    "SELECT * FROM checkins WHERE id = ?",
+    (checkin_id,)
+  ).fetchone()
+
+  conn.commit()
+  conn.close()
+
+  return dict(row)
 
 @app.get("/status")
 def status():
-  done = sum(
-    1 for item in progress_items.values()
-    if item["done"]
-  )
+  conn = sqlite3.connect(DATABASE_PATH)
+  conn.row_factory = sqlite3.Row
+  
+  progress_row = conn.execute(
+    """
+    SELECT
+      COUNT(*) AS total,
+      COALESCE(SUM(done), 0) AS done
+    FROM progress
+    """
+  ).fetchone()
 
-  total = len(progress_items)
+  latest_row = conn.execute("""
+    SELECT id, energy, note, created_at
+    FROM checkins
+    ORDER BY id DESC
+    LIMIT 1
+  """).fetchone()
 
-  latest_checkin = checkin_items[-1] if checkin_items else None
+  conn.close()
+
+  latest_checkin = dict(latest_row) if latest_row else None
+
   return {
-    "done": done,
-    "total": total,
+    "done": progress_row["done"],
+    "total": progress_row["total"],
     "latest_checkin": latest_checkin  
   }
 

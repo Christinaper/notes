@@ -69,3 +69,16 @@ def test_status_summarises(client):
     s = client.get("/status").json()
     assert s["done"] == 1 and s["total"] == 2
     assert s["latest_checkin"]["energy"] == 4  # 最新的一条
+
+def test_data_survives_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'p.db'}")
+    import app.main as main
+
+    importlib.reload(main)
+    with TestClient(main.app) as c:
+        c.put("/progress/python", json={"done": True})
+        c.post("/checkins", json={"energy": 3, "note": "x"})
+    importlib.reload(main)  # 模拟重启:内存清空,数据库文件还在
+    with TestClient(main.app) as c:
+        assert c.get("/progress").json() == [{"id": "python", "done": True}]
+        assert c.get("/status").json()["latest_checkin"]["note"] == "x"
