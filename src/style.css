@@ -5,7 +5,7 @@
   --cjk:"Noto Sans SC","PingFang SC","Microsoft YaHei","Noto Sans CJK SC";
   --serif:"Newsreader",var(--cjk),Georgia,serif; /* 拉丁字母用衬线,中文落到无衬线 */
   --sans:"Inter","PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",system-ui,sans-serif;
-  --mono:"JetBrains Mono","Cascadia Code",ui-monospace,Menlo,Consolas,monospace;
+  --mono:"JetBrains Mono","Cascadia Code","Noto Sans SC","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",ui-monospace,Menlo,Consolas,monospace; /* 等宽字体没有汉字，汉字落到 Noto Sans SC */
   color-scheme:light;
 }
 *{box-sizing:border-box}
