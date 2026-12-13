@@ -113,86 +113,22 @@ export const projects: Record<string, Project> = {
   },
 }
 
-export type Track = 'fullstack' | 'agent' | 'content'
-/** 每个方向一个独立页面，有自己的直链：#resume-fullstack、#resume-agent、#resume-content（后面加 -en 或 -zh 指定语言） */
-export const trackPage: Record<Track, string> = { fullstack: 'resume-fullstack', agent: 'resume-agent', content: 'resume-content' }
+/** 一份针对某类岗位（或某个 JD）的简历。存在 src/resumes/<slug>.json，在浏览器里编辑后由开发服务器写回文件。 */
+export type Variant = {
+  slug: string                       // 直链是 #resume-<slug>，只能用小写字母、数字、连字符，且不能以 -en / -zh 结尾
+  order?: number                     // 导航里的顺序
+  updated?: string                   // 最近一次保存的时间，保存时自动写入
+  label: B                           // 链接表里显示的名字
+  target: B                          // 求职意向
+  intro: B
+  summary: { zh: string[]; en: string[] }
+  showPlatforms?: boolean            // 是否显示 profile.platforms 那一条
+  projects: {
+    id: string                       // projects 里的项目 id，顺序就是简历里的顺序
+    points?: { zh: string[]; en: string[] } // 留空就用项目的默认要点
+    stack?: string[]
+  }[]
+  skills: { k: B; v: B }[]
+}
 
-type TrackData = {
-  target: B; intro: B; summary: { zh: string[]; en: string[] }
-  projects: string[]; skills: [B, B][]
-}
-export const tracks: Record<Track, TrackData> = {
-  fullstack: {
-    target: { zh: 'Python 全栈开发', en: 'Python Full-stack Developer' },
-    intro: {
-      zh: '前端开发背景，现在用 Python 做后端，用 React + TypeScript 做前端，一个人把接口、数据和页面做通。',
-      en: 'Front-end background. I now build the back end in Python and the front end in React + TypeScript, and take a feature from API to data to page on my own.',
-    },
-    summary: {
-      zh: [
-        '用 FastAPI + sqlite3 写接口，配 10 个 pytest 用例，覆盖校验、幂等写入和重启后数据仍在',
-        '遇到问题先复现再改：复现并记录了一次改字段后旧库不迁移、连接泄漏锁死数据库的故障',
-        '前端用 React + TypeScript + MDX，能读英文技术文档，中英双语',
-      ],
-      en: [
-        'Write APIs with FastAPI + sqlite3, backed by 10 pytest cases covering validation, idempotent writes and data surviving a restart',
-        'Reproduce before fixing: documented a failure where a schema change left the old database unmigrated and a leaked connection locked it',
-        'Front end in React + TypeScript + MDX; comfortable reading English technical documentation; bilingual Chinese and English',
-      ],
-    },
-    projects: ['notes', 'harness', 'confettia'],
-    skills: [
-      [{ zh: '后端', en: 'Backend' }, { zh: 'Python、FastAPI、Pydantic、sqlite3、pytest', en: 'Python, FastAPI, Pydantic, sqlite3, pytest' }],
-      [{ zh: '前端', en: 'Frontend' }, { zh: 'TypeScript、React、HTML / CSS / JavaScript', en: 'TypeScript, React, HTML / CSS / JavaScript' }],
-      [{ zh: '工具', en: 'Tools' }, { zh: 'Linux / WSL2、Git / GitHub、AI 编程工具', en: 'Linux / WSL2, Git / GitHub, AI coding tools' }],
-    ],
-  },
-  agent: {
-    target: { zh: 'AI Agent 开发（Python）', en: 'AI Agent Engineer (Python)' },
-    intro: {
-      zh: '独立写完一个 Agent 运行框架，关注模型之外的那一圈：权限、错误处理、日志和沙箱。',
-      en: 'Wrote an agent harness on my own, focused on everything around the model: permissions, error handling, logging and sandboxing.',
-    },
-    summary: {
-      zh: [
-        '约 350 行 Python 实现工具调用循环：权限判断写在代码里，先写 JSONL 日志再执行，错误转成观察返回给模型',
-        '命令放进 bubblewrap 沙箱运行，沙箱自检失败就拒绝启动；超时按进程组整体终止',
-        '用 DeepSeek API 做过工具调用，也做过带对话记忆和知识库检索的 Discord AI 助手',
-      ],
-      en: [
-        'Implemented the tool-calling loop in about 350 lines of Python: permission checks in code, a JSONL log written before each action, errors returned to the model as observations',
-        'Commands run in a bubblewrap sandbox that refuses to start if its self-check fails; timeouts kill the whole process group',
-        'Used tool calling with the DeepSeek API, and built a Discord AI assistant with conversation memory and knowledge-base retrieval',
-      ],
-    },
-    projects: ['harness', 'confettia', 'notes'],
-    skills: [
-      [{ zh: 'Agent', en: 'Agents' }, { zh: '工具调用、权限与沙箱、日志与用量统计、DeepSeek API', en: 'Tool calling, permissions and sandboxing, logging and usage accounting, DeepSeek API' }],
-      [{ zh: '后端', en: 'Backend' }, { zh: 'Python、FastAPI、sqlite3、pytest', en: 'Python, FastAPI, sqlite3, pytest' }],
-      [{ zh: '工具', en: 'Tools' }, { zh: 'Linux / WSL2、Git / GitHub、AI 编程工具', en: 'Linux / WSL2, Git / GitHub, AI coding tools' }],
-    ],
-  },
-  content: {
-    target: { zh: '内容营销专员（AI 出海方向）/ 海外社媒运营', en: 'Content Marketing (AI going global) / Overseas Social Media' },
-    intro: {
-      zh: '海外社媒重度用户，有开发背景，能用代码和 AI 工具做短视频。',
-      en: 'Heavy overseas-social-media user with a developer background who makes short videos with code and AI tools.',
-    },
-    summary: {
-      zh: [
-        '能用代码和 AI 工具做短视频：自己选题、写脚本、制作、发布',
-        '中英双语；有软件开发背景，能读技术文档并用大白话讲清产品',
-      ],
-      en: [
-        'Make short videos with code and AI tools: topics, scripts, production and publishing, all on my own',
-        'Bilingual in Chinese and English; developer background, able to read technical documents and explain a product in plain language',
-      ],
-    },
-    projects: ['enclub', 'confettia'],
-    skills: [
-      [{ zh: '语言', en: 'Languages' }, { zh: '中文（母语）；可阅读英文社区与技术文档、撰写社媒文案', en: 'Chinese (native); read English communities and technical docs, write social copy' }],
-      [{ zh: '内容制作', en: 'Content' }, { zh: '短视频脚本、代码驱动视频', en: 'Short-video scripts, code-driven video' }],
-      [{ zh: 'AI 与技术', en: 'AI & tech' }, { zh: 'LLM 应用、AI 编程工具、Python（基础）、前端（HTML / CSS / JavaScript）', en: 'LLM applications, AI coding tools, Python (basic), front end (HTML / CSS / JavaScript)' }],
-    ],
-  },
-}
+export const slugOk = (s: string) => /^[a-z0-9][a-z0-9-]{0,30}$/.test(s) && !/-(en|zh)$/.test(s)

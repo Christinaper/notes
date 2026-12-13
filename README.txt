@@ -1,5 +1,6 @@
-1. 解压覆盖到 notes 仓库根目录（在 WSL 里解压，别用 Windows 资源管理器）。
-2. bash apply-update.sh
-   做三件事：删掉旧的三个页面文件、给 src/profile.ts 的 links 加一行 site、安装字体包。
-3. 不会覆盖你的 src/profile.ts 和 src/enclub.ts 里已经填的内容。
-4. 之后照常：bash scripts/deploy-public.sh https://github.com/Christinaper/folio.git
+1. 在 WSL 里解压覆盖到 notes 仓库根目录，运行 bash apply-update.sh（它会删掉旧的 80/81/82-resume-*.mdx，那三个文件是上一版遗留的）。
+2. 简历页顶部多了两个按钮：「A4 一页预览」「导出 PDF」。
+   - 预览：显示一张 A4，正文字号自动从 10.2pt 往下调，直到一页放得下；放不下会提示删减。
+   - 导出 PDF：打开浏览器的打印窗口，「目标」选「另存为 PDF」，「边距」选「无」，不要勾选「页眉和页脚」。
+   - 语言按页面右上角的中 / EN 决定，想要中英两份就分别导出一次。
+3. 如果编辑器里 tsx 仍然报 JSX.IntrinsicElements，看聊天里的排查步骤。

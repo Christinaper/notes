@@ -1,6 +1,8 @@
 import { useLang, type B } from '../lang'
 import { profile } from '../profile'
-import { projects, tracks, type Track } from '../resume'
+import { projects, type Variant } from '../resume'
+import { variants } from '../variants'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** 没填的必填项显示成黄色标记，公开版构建会拦住它 */
 export const Todo = ({ hint }: { hint: string }) => <span className="todo">待填 · {hint}</span>
@@ -15,7 +17,7 @@ export function Links() {
   return <p className="links">{items.filter(([, u]) => u).map(([n, u]) => <a key={n} href={u} target="_blank" rel="noreferrer">{n}</a>)}</p>
 }
 
-function Metrics({ id }: { id: string }) {
+export function Metrics({ id }: { id: string }) {
   const l = useLang(); const m = profile.metrics
   if (id !== 'enclub') return null
   const rows: [string, string, string][] = [
@@ -26,46 +28,48 @@ function Metrics({ id }: { id: string }) {
   return filled.length ? <>{filled.map(([k, v, t]) => <div key={k}><dt>{k}</dt><dd>{v} {t}</dd></div>)}</> : null
 }
 
-export function Resume({ track }: { track: Track }) {
+/** 只负责显示。编辑时传进来的是草稿。 */
+export function ResumeView({ v }: { v: Variant }) {
   const l = useLang()
-  const t = tracks[track]
   const { education: ed, work } = profile
   const zh = l === 'zh'
   return (
     <div className="cv">
-      <div className="cv-head">
-        <h1><Tb v={profile.name} hint={zh ? '姓名' : 'name'} /></h1>
-      </div>
-      <p className="target"><b>{zh ? '求职意向' : 'Looking for'}</b> {t.target[l]}</p>
+      <div className="cv-head"><h1><Tb v={profile.name} hint={zh ? '姓名' : 'name'} /></h1></div>
+      <p className="target"><b>{zh ? '求职意向' : 'Looking for'}</b> {v.target[l] || <Todo hint={zh ? '求职意向' : 'target'} />}</p>
       <p className="mono meta">
         {profile.city[l]} · <T v={profile.phone} hint={zh ? '手机' : 'phone'} /> · <T v={profile.email} hint="email" /> · {zh ? '到岗' : 'Available'} <Tb v={profile.available} hint={zh ? '到岗时间' : 'availability'} />
       </p>
       <Links />
 
       <h2>{zh ? '个人概述' : 'Summary'}</h2>
-      <p className="lead">{t.intro[l]}</p>
+      {v.intro[l] && <p className="lead">{v.intro[l]}</p>}
       <ul>
-        {t.summary[l].map(s => <li key={s}>{s}</li>)}
-        {track === 'content' && profile.platforms[l] && <li>{zh ? '日常使用平台：' : 'Platforms I use daily: '}{profile.platforms[l]}</li>}
+        {v.summary[l].map((s, i) => <li key={i}>{s}</li>)}
+        {v.showPlatforms && profile.platforms[l] && <li>{zh ? '日常使用平台：' : 'Platforms I use daily: '}{profile.platforms[l]}</li>}
       </ul>
 
       <h2>{zh ? '项目' : 'Projects'}</h2>
-      {t.projects.map(id => {
-        const p = projects[id]
+      {v.projects.map(pj => {
+        const p = projects[pj.id]
+        if (!p) return null
+        const points = pj.points?.[l]?.length ? pj.points[l] : p.points[l]
+        const stack = pj.stack?.length ? pj.stack : p.stack
         return (
-          <section key={id} className="cv-proj">
+          <section key={pj.id} className="cv-proj">
             <h3>{p.name[l]} <span className="kind">{p.kind[l]}</span></h3>
             <ul>
-              {p.points[l].map(x => <li key={x}>{x}</li>)}
-              {id === 'enclub' && profile.metrics.enclubPosts && <li className="mono">{zh ? `累计发布 ${profile.metrics.enclubPosts} 条` : `${profile.metrics.enclubPosts} posts published`}{profile.metrics.enclubViews && (zh ? `，总播放 ${profile.metrics.enclubViews}` : `, ${profile.metrics.enclubViews} total views`)}</li>}
+              {points.map((x, i) => <li key={i}>{x}</li>)}
+              {pj.id === 'enclub' && profile.metrics.enclubPosts && <li className="mono">{zh ? `累计发布 ${profile.metrics.enclubPosts} 条` : `${profile.metrics.enclubPosts} posts published`}{profile.metrics.enclubViews && (zh ? `，总播放 ${profile.metrics.enclubViews}` : `, ${profile.metrics.enclubViews} total views`)}</li>}
             </ul>
+            <p className="mono meta">{stack.join(' · ')}</p>
           </section>
         )
       })}
 
       <h2>{zh ? '技能' : 'Skills'}</h2>
       <dl className="skills">
-        {t.skills.map(([k, v]) => <div key={k.zh}><dt>{k[l]}</dt><dd>{v[l]}{k.zh === '语言' && profile.cet6 && (zh ? `；${profile.cet6}` : `; ${profile.cet6}`)}</dd></div>)}
+        {v.skills.map((s, i) => <div key={i}><dt>{s.k[l]}</dt><dd>{s.v[l]}{s.k.zh === '语言' && profile.cet6 && (zh ? `；${profile.cet6}` : `; ${profile.cet6}`)}</dd></div>)}
       </dl>
 
       <h2>{zh ? '工作经历' : 'Experience'}</h2>
@@ -78,4 +82,79 @@ export function Resume({ track }: { track: Track }) {
   )
 }
 
-export { Metrics }
+// 编辑器只在开发服务器里存在，公开版和单文件预览里这段会被整体去掉
+const Editor = import.meta.env.DEV ? lazy(() => import('./ResumeEditor')) : null
+
+const A4_H = 296, PAD_Y = 11 // mm；内容区高度 = 296 - 2*11
+const MM = 96 / 25.4
+const FS_MAX = 10.2, FS_MIN = 7.6 // pt
+const CAN_PRINT = import.meta.env.MODE !== 'single' // 单文件预览（Artifact）里不能打印
+
+/** 在 A4 一页里找到能放下的最大字号：从大往小试，每次读真实排版高度 */
+function fitSheet(sheet: HTMLElement, inner: HTMLElement) {
+  let fs = FS_MAX
+  const avail = (A4_H - 2 * PAD_Y) * MM
+  sheet.style.setProperty('--fs', String(fs))
+  while (inner.scrollHeight > avail && fs > FS_MIN) { fs = Math.round((fs - 0.2) * 10) / 10; sheet.style.setProperty('--fs', String(fs)) }
+  return { fs, over: inner.scrollHeight > avail }
+}
+
+export function ResumePage({ slug }: { slug: string }) {
+  const l = useLang()
+  const saved = variants.find(v => v.slug === slug)!
+  const [draft, setDraft] = useState<Variant | null>(null)
+  const [editing, setEditing] = useState(() => { try { return sessionStorage.getItem('notes.editing') === slug } catch { return false } })
+  const [fit, setFit] = useState(false)
+  const [info, setInfo] = useState({ fs: FS_MAX, over: false })
+  const sheet = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const shown = draft ?? saved
+
+  const measure = useCallback(() => {
+    if (sheet.current && inner.current) setInfo(fitSheet(sheet.current, inner.current))
+  }, [])
+  // 预览打开时，内容、语言或字体加载完成后重新适配
+  useLayoutEffect(() => { if (fit) measure() }, [fit, shown, l, measure])
+  useEffect(() => { if (fit) void document.fonts.ready.then(measure) }, [fit, measure])
+
+  // 浏览器自己的打印（Ctrl+P）也走同一套：打印前套上 A4 样式并适配，打印后还原
+  useEffect(() => {
+    const title = document.title
+    const before = () => {
+      const s = sheet.current; if (!s || !inner.current) return
+      s.dataset.fit = '1'; measure()
+      document.title = `${profile.name[l] || 'Resume'} - ${slug} - ${l}`
+    }
+    const after = () => { if (sheet.current && !fit) delete sheet.current.dataset.fit; document.title = title }
+    addEventListener('beforeprint', before); addEventListener('afterprint', after)
+    return () => { removeEventListener('beforeprint', before); removeEventListener('afterprint', after) }
+  }, [fit, l, slug, measure])
+
+  const exportPdf = () => { setFit(true); requestAnimationFrame(() => requestAnimationFrame(() => window.print())) }
+
+  return (
+    <>
+      {(Editor || CAN_PRINT) && (
+        <div className="editbar pdfbar">
+          {Editor && <button onClick={() => setEditing(e => !e)} aria-pressed={editing}>{editing ? '收起编辑器' : '编辑这份简历'}</button>}
+          {CAN_PRINT && <>
+            <button onClick={() => setFit(f => !f)} aria-pressed={fit}>A4 一页预览</button>
+            <button className="primary" onClick={exportPdf}>导出 PDF</button>
+          </>}
+          {fit && <span className={info.over ? 'mono fit-bad' : 'mono'}>
+            {info.over ? `已缩到最小字号 ${info.fs}pt 仍超出一页，请删减内容` : `正文字号 ${info.fs}pt，一页放得下`}
+          </span>}
+          {!fit && editing && <span className="mono">改动实时预览；点「保存」才写入 src/resumes/{slug}.json</span>}
+        </div>
+      )}
+      <div className={Editor && editing ? 'editwrap' : undefined}>
+        {Editor && editing && <Suspense fallback={null}><Editor saved={saved} onDraft={setDraft} /></Suspense>}
+        <div className="sheet-scroll">
+          <div className="sheet" ref={sheet} data-fit={fit ? '1' : undefined}>
+            <div className="sheet-in" ref={inner}><ResumeView v={shown} /></div>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

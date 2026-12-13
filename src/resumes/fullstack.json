@@ -1,0 +1,72 @@
+{
+  "slug": "fullstack",
+  "order": 1,
+  "label": {
+    "zh": "Python 全栈",
+    "en": "Python Full-stack"
+  },
+  "target": {
+    "zh": "Python 全栈开发",
+    "en": "Python Full-stack Developer"
+  },
+  "intro": {
+    "zh": "前端开发背景，现在用 Python 做后端，用 React + TypeScript 做前端，一个人把接口、数据和页面做通。",
+    "en": "Front-end background. I now build the back end in Python and the front end in React + TypeScript, and take a feature from API to data to page on my own."
+  },
+  "summary": {
+    "zh": [
+      "用 FastAPI + sqlite3 写接口，配 10 个 pytest 用例，覆盖校验、幂等写入和重启后数据仍在",
+      "遇到问题先复现再改：复现并记录了一次改字段后旧库不迁移、连接泄漏锁死数据库的故障",
+      "前端用 React + TypeScript + MDX，能读英文技术文档，中英双语"
+    ],
+    "en": [
+      "Write APIs with FastAPI + sqlite3, backed by 10 pytest cases covering validation, idempotent writes and data surviving a restart",
+      "Reproduce before fixing: documented a failure where a schema change left the old database unmigrated and a leaked connection locked it",
+      "Front end in React + TypeScript + MDX; comfortable reading English technical documentation; bilingual Chinese and English"
+    ]
+  },
+  "showPlatforms": false,
+  "projects": [
+    {
+      "id": "notes"
+    },
+    {
+      "id": "harness"
+    },
+    {
+      "id": "confettia"
+    }
+  ],
+  "skills": [
+    {
+      "k": {
+        "zh": "后端",
+        "en": "Backend"
+      },
+      "v": {
+        "zh": "Python、FastAPI、Pydantic、sqlite3、pytest",
+        "en": "Python, FastAPI, Pydantic, sqlite3, pytest"
+      }
+    },
+    {
+      "k": {
+        "zh": "前端",
+        "en": "Frontend"
+      },
+      "v": {
+        "zh": "TypeScript、React、HTML / CSS / JavaScript",
+        "en": "TypeScript, React, HTML / CSS / JavaScript"
+      }
+    },
+    {
+      "k": {
+        "zh": "工具",
+        "en": "Tools"
+      },
+      "v": {
+        "zh": "Linux / WSL2、Git / GitHub、AI 编程工具",
+        "en": "Linux / WSL2, Git / GitHub, AI coding tools"
+      }
+    }
+  ]
+}

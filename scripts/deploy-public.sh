@@ -11,4 +11,6 @@ git init -q -b gh-pages
 git add -A
 git commit -q -m "deploy $(date '+%F %H:%M')"
 git push -f "$remote" gh-pages
-echo "已推送。几十秒后访问：https://github.com/ 上该仓库 Settings → Pages 里显示的地址"
+cd ..
+echo "已推送。GitHub Pages 通常一两分钟内更新。"
+node scripts/print-links.mjs

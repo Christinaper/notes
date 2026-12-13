@@ -1,0 +1,72 @@
+{
+  "slug": "agent",
+  "order": 2,
+  "label": {
+    "zh": "AI Agent",
+    "en": "AI Agent"
+  },
+  "target": {
+    "zh": "AI Agent 开发（Python）",
+    "en": "AI Agent Engineer (Python)"
+  },
+  "intro": {
+    "zh": "独立写完一个 Agent 运行框架，关注模型之外的那一圈：权限、错误处理、日志和沙箱。",
+    "en": "Wrote an agent harness on my own, focused on everything around the model: permissions, error handling, logging and sandboxing."
+  },
+  "summary": {
+    "zh": [
+      "约 350 行 Python 实现工具调用循环：权限判断写在代码里，先写 JSONL 日志再执行，错误转成观察返回给模型",
+      "命令放进 bubblewrap 沙箱运行，沙箱自检失败就拒绝启动；超时按进程组整体终止",
+      "用 DeepSeek API 做过工具调用，也做过带对话记忆和知识库检索的 Discord AI 助手"
+    ],
+    "en": [
+      "Implemented the tool-calling loop in about 350 lines of Python: permission checks in code, a JSONL log written before each action, errors returned to the model as observations",
+      "Commands run in a bubblewrap sandbox that refuses to start if its self-check fails; timeouts kill the whole process group",
+      "Used tool calling with the DeepSeek API, and built a Discord AI assistant with conversation memory and knowledge-base retrieval"
+    ]
+  },
+  "showPlatforms": false,
+  "projects": [
+    {
+      "id": "harness"
+    },
+    {
+      "id": "confettia"
+    },
+    {
+      "id": "notes"
+    }
+  ],
+  "skills": [
+    {
+      "k": {
+        "zh": "Agent",
+        "en": "Agents"
+      },
+      "v": {
+        "zh": "工具调用、权限与沙箱、日志与用量统计、DeepSeek API",
+        "en": "Tool calling, permissions and sandboxing, logging and usage accounting, DeepSeek API"
+      }
+    },
+    {
+      "k": {
+        "zh": "后端",
+        "en": "Backend"
+      },
+      "v": {
+        "zh": "Python、FastAPI、sqlite3、pytest",
+        "en": "Python, FastAPI, sqlite3, pytest"
+      }
+    },
+    {
+      "k": {
+        "zh": "工具",
+        "en": "Tools"
+      },
+      "v": {
+        "zh": "Linux / WSL2、Git / GitHub、AI 编程工具",
+        "en": "Linux / WSL2, Git / GitHub, AI coding tools"
+      }
+    }
+  ]
+}

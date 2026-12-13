@@ -10,9 +10,19 @@ export type Meta = {
 }
 
 const mods = import.meta.glob<{ default: ComponentType; frontmatter: Meta }>('./content/*.mdx', { eager: true })
+import { createElement } from 'react'
 import { PUBLIC } from './theme'
+import { variants, resumeId } from './variants'
+import { ResumePage } from './components/Resume'
 const PUBLIC_SECTIONS: Section[] = ['Resume', 'Portfolio']
-export const TOPICS = Object.values(mods).map(m => ({ ...m.frontmatter, Body: m.default }))
+const resumeTopics: Topic[] = variants.map((v, i) => ({
+  section: 'Resume' as Section, id: resumeId(v.slug), order: i + 1, title: `简历：${v.label.zh}`, short: v.label.en, bare: true,
+  Body: () => createElement(ResumePage, { slug: v.slug }),
+}))
+export type Topic = Meta & { Body: ComponentType }
+// 旧版的 80/81/82-resume-*.mdx 如果还留在 content/ 里，id 会和 JSON 简历重复：这里直接忽略它们
+const resumeIds = new Set(resumeTopics.map(t => t.id))
+export const TOPICS: Topic[] = [...Object.values(mods).map(m => ({ ...m.frontmatter, Body: m.default })).filter(t => !resumeIds.has(t.id)), ...resumeTopics]
   .filter(t => !PUBLIC || PUBLIC_SECTIONS.includes(t.section))
   .sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section) || a.order - b.order)
 export const SECTIONS = SECTION_ORDER.filter(s => TOPICS.some(t => t.section === s && !t.hidden))

@@ -6,7 +6,6 @@ import { ClipDemo } from './components/ClipDemo'
 import { Checklist } from './components/Checklist'
 import { Status } from './components/Status'
 import { Ask, Problem } from './components/Blocks'
-import { Resume } from './components/Resume'
 import { Portfolio } from './components/Portfolio'
 import { EnclubVideos } from './components/EnclubVideos'
 import { LinkTable } from './components/LinkTable'
@@ -16,7 +15,7 @@ import { profile } from './profile'
 import { SECTIONS, TOPICS } from './topics'
 
 const components = {
-  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Resume, Portfolio, EnclubVideos, LinkTable,
+  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Portfolio, EnclubVideos, LinkTable,
   table: (p: object) => <div className="scroll"><table {...p} /></div>,
 }
 const KEY = 'notes.done'
