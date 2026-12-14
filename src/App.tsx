@@ -9,13 +9,15 @@ import { Ask, Problem } from './components/Blocks'
 import { Portfolio } from './components/Portfolio'
 import { EnclubVideos } from './components/EnclubVideos'
 import { LinkTable } from './components/LinkTable'
+import { Pipeline } from './components/Pipeline'
+import { StageBoard } from './components/StageBoard'
 import { useLang, setLang } from './lang'
 import { useTheme, setTheme, PUBLIC } from './theme'
 import { profile } from './profile'
 import { SECTIONS, TOPICS } from './topics'
 
 const components = {
-  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Portfolio, EnclubVideos, LinkTable,
+  Flow, Walk, ClipDemo, Checklist, Status, Ask, Problem, Portfolio, EnclubVideos, LinkTable, Pipeline, StageBoard,
   table: (p: object) => <div className="scroll"><table {...p} /></div>,
 }
 const KEY = 'notes.done'
@@ -62,7 +64,7 @@ export default function App() {
     setDone(next)
     try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* 只保留本次 */ }
   }
-  const learnable = !['About', 'Roadmap', 'Resume', 'Portfolio'].includes(topic.section)
+  const learnable = !['About', 'Roadmap', 'Resume', 'Portfolio'].includes(topic.section) && topic.id !== 'pipeline'
   const lang = useLang()
   const theme = useTheme()
   const solo = PUBLIC || same.length < 2

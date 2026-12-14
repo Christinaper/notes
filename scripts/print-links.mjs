@@ -14,4 +14,5 @@ vs.forEach((v, i) => {
   console.log(`    ${site}#resume-${v.slug}-en`)
   console.log(`    ${site}#resume-${v.slug}-zh`)
 })
+if (JSON.parse(readFileSync('src/pipeline.json', 'utf8')).public) console.log(`\n投递进展：${site}#pipeline`)
 console.log(`\n作品集：${site}#portfolio\n全部链接：${site}#links\n`)

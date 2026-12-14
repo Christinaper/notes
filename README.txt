@@ -1,6 +1,10 @@
-1. 在 WSL 里解压覆盖到 notes 仓库根目录，运行 bash apply-update.sh（它会删掉旧的 80/81/82-resume-*.mdx，那三个文件是上一版遗留的）。
-2. 简历页顶部多了两个按钮：「A4 一页预览」「导出 PDF」。
-   - 预览：显示一张 A4，正文字号自动从 10.2pt 往下调，直到一页放得下；放不下会提示删减。
-   - 导出 PDF：打开浏览器的打印窗口，「目标」选「另存为 PDF」，「边距」选「无」，不要勾选「页眉和页脚」。
-   - 语言按页面右上角的中 / EN 决定，想要中英两份就分别导出一次。
-3. 如果编辑器里 tsx 仍然报 JSX.IntrinsicElements，看聊天里的排查步骤。
+投递进展（Sankey）+ 阶段条 + iOS 15 兼容
+
+1. 在 ~/projects/notes 里解压（WSL 里解压），覆盖同名文件。
+2. 准备数据：cp data/applications.example.csv data/applications.csv，然后改成你自己的投递记录。
+   公司名只留在这个 csv 里，网站只拿到数量。
+3. 汇总：node scripts/pipeline.mjs --public   （--public 表示公开站也显示；不想公开就不加）
+   以后 deploy-public.sh 会自动先汇总，一条命令发布。
+4. 直链：https://christinaper.github.io/folio/#pipeline （不在导航里，只有拿到链接的人能点开）
+5. 状态页加阶段条：在 src/content/00-status.mdx 里 <Status .../> 下面加一行
+   <StageBoard now="S0" done={['S1']} have={['手写了一个能跑的 agent 循环（harness.py）', 'S1 后端 10 个测试全绿', '简历和作品集站已上线']} />

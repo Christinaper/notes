@@ -1,0 +1,24 @@
+{
+  "public": false,
+  "updated": "2026-12-13",
+  "rows": [
+    {
+      "track": "AI Agent",
+      "stage": "applied",
+      "status": "open",
+      "n": 2
+    },
+    {
+      "track": "Full-stack",
+      "stage": "applied",
+      "status": "open",
+      "n": 1
+    },
+    {
+      "track": "Content",
+      "stage": "applied",
+      "status": "open",
+      "n": 1
+    }
+  ]
+}

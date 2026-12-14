@@ -44,7 +44,7 @@ h3{font:600 18px/1.4 var(--sans);margin:28px 0 6px}
 p,li{max-width:68ch}
 .sub{font:400 19px/1.6 var(--serif);margin:0;color:var(--ink-2)}
 .info{color:var(--ink-2);font-size:14px;margin:6px 0 0}
-.problem{margin:26px 0;padding:14px 18px;background:color-mix(in srgb,var(--mark) 38%,var(--paper))}
+.problem{margin:26px 0;padding:14px 18px;background:#F2E2D2;background:color-mix(in srgb,var(--mark) 38%,var(--paper))}
 .problem p{margin:0}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.6}
@@ -226,7 +226,7 @@ article>footer{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-betwee
 .site.wide .body.solo article{max-width:none}
 [data-theme="story"] .flow .tabs button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 [data-theme="story"] .actor.on rect{fill:var(--paper);stroke-width:2}
-[data-theme="story"] .msg .band{fill:color-mix(in srgb,var(--mark) 45%,var(--paper))}
+[data-theme="story"] .msg .band{fill:#F6E9A8;fill:color-mix(in srgb,var(--mark) 45%,var(--paper))}
 .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:22px;margin-top:22px}
 .clip{margin:0}
 .clip video{display:block;width:100%;aspect-ratio:9/16;object-fit:contain;background:#161513;border:1px solid var(--ink)}
@@ -287,3 +287,25 @@ article>footer{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-betwee
   .sheet[data-fit]{box-shadow:none;break-inside:avoid;break-after:avoid}
 }
 .sheet[data-fit] .cv *{max-width:none}
+
+/* 投递进展（Sankey）。不用 color-mix / :has / dvh，iOS 15 可用 */
+.pl .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.pl .chips button{font:13px var(--mono);padding:6px 12px;border:1px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;min-height:36px;-webkit-appearance:none;appearance:none}
+.pl .chips button.on{background:var(--ink);color:var(--paper)}
+.plbox{background:var(--paper);border:1px solid var(--line);margin:8px 0 18px;overflow:hidden}
+.plbox svg{display:block;max-width:100%}
+.pl-t{font:12px var(--mono);fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round}
+.pl .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+/* 阶段条 */
+.sbstrip{list-style:none;margin:14px 0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.sbstrip li{border:1px solid var(--line);background:var(--paper);padding:8px 8px 6px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sbstrip b{font:700 15px var(--mono)}
+.sbstrip span{font-size:12px;line-height:1.35}
+.sbstrip i{font:normal 11px var(--mono);color:var(--ink-2);min-height:15px}
+.sbstrip li.done{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sbstrip li.done i{color:var(--paper)}
+.sbstrip li.now{border:2px solid var(--ink);background:#F6E9A8}
+.sbstrip li.next{opacity:.75}
+.sbnow{margin:12px 0}
+@media (max-width:640px){.sbstrip{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -1,0 +1,8 @@
+# 复制成 applications.csv 再改。每行一次投递。company 和 note 只留在这里，不会进入网站。
+# stage 填到过的最远一步：applied（已投递）/ replied（有回应）/ interview（面试）/ offer
+# closed 填：open（还在进行）/ rejected（未通过）/ withdrawn（我撤回）；stage 是 offer 时不用填
+date,track,company,channel,stage,closed,note
+2026-12-12,AI Agent,示例公司A,Boss,applied,open,
+2026-12-12,AI Agent,示例公司B,LinkedIn,applied,open,
+2026-12-12,Full-stack,示例公司C,Wellfound,applied,open,
+2026-12-13,Content,示例公司D,邮件,applied,open,
