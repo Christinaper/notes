@@ -1,0 +1,5 @@
+/* 进入页面时：先藏住内容，等字体到位（最多 1.2 秒）再显示，避免字体换上时整页重排 */
+.fonts-pending #root{opacity:0}
+#root{transition:opacity .12s ease-out}
+/* 给爬虫和 LLM 看的静态文字留在 DOM 里，但不给人看 */
+[data-static]{display:none}
