@@ -1,5 +1,6 @@
 import { useLang, type B } from '../lang'
 import { profile } from '../profile'
+import { jobsFor, JOB_TYPE } from '../jobs'
 import { projects, type Variant } from '../resume'
 import { variants } from '../variants'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -31,7 +32,8 @@ export function Metrics({ id }: { id: string }) {
 /** 只负责显示。编辑时传进来的是草稿。 */
 export function ResumeView({ v }: { v: Variant }) {
   const l = useLang()
-  const { education: ed, work } = profile
+  const { education: ed } = profile
+  const jobs = jobsFor(v)
   const zh = l === 'zh'
   return (
     <div className="cv">
@@ -72,9 +74,11 @@ export function ResumeView({ v }: { v: Variant }) {
         {v.skills.map((s, i) => <div key={i}><dt>{s.k[l]}</dt><dd>{s.v[l]}{s.k.zh === '语言' && profile.cet6 && (zh ? `；${profile.cet6}` : `; ${profile.cet6}`)}</dd></div>)}
       </dl>
 
-      <h2>{zh ? '工作经历' : 'Experience'}</h2>
-      <h3><Tb v={work.company} hint={zh ? '公司名' : 'company'} /> · {work.role[l]} <span className="kind mono"><T v={work.period} hint={zh ? '起止年月' : 'period'} /></span></h3>
-      <ul>{work.points[l].map((x, i) => <li key={i}><T v={x} hint={zh ? '做过的事' : 'what you did'} /></li>)}</ul>
+      {jobs.length > 0 && <h2>{zh ? '工作经历' : 'Experience'}</h2>}
+      {jobs.map((j, ji) => <div key={ji}>
+        <h3><Tb v={j.company} hint={zh ? '公司名' : 'company'} /> · {j.role[l]}{j.type && j.type !== 'full' && <span className="kind mono"> [{JOB_TYPE[j.type][l]}]</span>} <span className="kind mono"><T v={j.period} hint={zh ? '起止年月' : 'period'} /></span></h3>
+        <ul>{j.points[l].map((x, i) => <li key={i}><T v={x} hint={zh ? '做过的事' : 'what you did'} /></li>)}</ul>
+      </div>)}
 
       <h2>{zh ? '教育背景' : 'Education'}</h2>
       <p><b><Tb v={ed.school} hint={zh ? '学校' : 'school'} /></b> · <Tb v={ed.major} hint={zh ? '专业与学历' : 'major & degree'} /> <span className="kind mono"><T v={ed.period} hint={zh ? '起止年月' : 'period'} /></span></p>

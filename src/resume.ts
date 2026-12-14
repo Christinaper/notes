@@ -128,6 +128,11 @@ export type Variant = {
     points?: { zh: string[]; en: string[] } // 留空就用项目的默认要点
     stack?: string[]
   }[]
+  work?: {                           // 这份简历里放哪几段经历、什么顺序；不写就按 profile.work 全部显示
+    id: string                       // profile.work 里那段经历的 id
+    role?: B                         // 想换一种职位说法时才写
+    points?: { zh: string[]; en: string[] } // 留空就用 profile 里的默认要点
+  }[]
   skills: { k: B; v: B }[]
 }
 

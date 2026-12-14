@@ -3,6 +3,7 @@ import type { Lang } from './lang'
 import { profile as p } from './profile'
 import { projects, type Variant } from './resume'
 import { clips } from './enclub'
+import { jobsFor, JOB_TYPE } from './jobs'
 
 const v = (s: string) => s.trim() || '(not filled)'
 const url = (path = '') => (p.links.site || '').replace(/#.*$/, '') + path
@@ -26,7 +27,7 @@ function projectMd(id: string, l: Lang, level = '###') {
 
 export function resumeMd(T: Variant, l: Lang): string {
   const zh = l === 'zh'
-  const ed = p.education, w = p.work
+  const ed = p.education
   return [
     `# ${v(p.name[l])}`, '',
     `**${zh ? '求职意向' : 'Looking for'}:** ${T.target[l]}`, '',
@@ -40,8 +41,8 @@ export function resumeMd(T: Variant, l: Lang): string {
       return [`### ${pr.name[l]} (${pr.kind[l]})`, '', ...pts.map(x => `- ${x}`), '', `Stack: ${(pj.stack?.length ? pj.stack : pr.stack).join(', ')}`, '']
     }),
     `## ${zh ? '技能' : 'Skills'}`, '', ...T.skills.map(s => `- **${s.k[l]}:** ${s.v[l]}`), '',
-    `## ${zh ? '工作经历' : 'Experience'}`, '',
-    `### ${v(w.company[l])} · ${w.role[l]} (${v(w.period)})`, '', ...w.points[l].map(x => `- ${v(x)}`), '',
+    ...(jobsFor(T).length ? [`## ${zh ? '工作经历' : 'Experience'}`, ''] : []),
+    ...jobsFor(T).flatMap(w => [`### ${v(w.company[l])} · ${w.role[l]}${w.type && w.type !== 'full' ? ` [${JOB_TYPE[w.type][l]}]` : ''} (${v(w.period)})`, '', ...w.points[l].map(x => `- ${v(x)}`), '']),
     `## ${zh ? '教育背景' : 'Education'}`, '',
     `**${v(ed.school[l])}** · ${v(ed.major[l])} (${v(ed.period)})`, '',
   ].join('\n')

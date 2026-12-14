@@ -26,6 +26,7 @@
     ]
   },
   "showPlatforms": false,
+  "work": [{"id": "main"}],
   "projects": [
     {
       "id": "notes"

@@ -16,7 +16,9 @@ export const profile = {
     major: { zh: '通信工程 · 本科', en: 'Communications Engineering · B.Eng.' } as B,   // 例：计算机科学与技术 · 本科
     period: '2019.09 - 2023.06',                         // 例：2019.09 – 2023.06
   },
-  work: {
+  work: [
+  {
+    id: "main",
     company: { zh: '示例科技有限公司', en: 'Example Technology' } as B,
     role: { zh: '前端开发', en: 'Front-end Developer' } as B,
     period: '2023.09 - 2024.09',
@@ -24,7 +26,24 @@ export const profile = {
       zh: ['使用 React 开发产品页面与交互组件，完成 API 对接及业务功能实现。'], 
       en: ['Developed product interfaces and interactive components with React, integrating APIs and implementing business features.']
     } as { zh: string[]; en: string[] }, // 一到两句实际做过的事
-  },
+  }, {
+   id: "studio",
+   company: { zh: '兼职项目 / 内容团队', en: 'Part-time Content Project' } as B,
+    role: { zh: '视频号内容运营协助', en: 'WeChat Channels Content Operations Assistant' } as B,
+    period: '待补充',
+    points: {
+      zh: [
+        '负责教师个人 IP 视频号的短视频内容发布，配合账号运营安排完成内容分发。',
+        '参与 AIGC / Code-driven 视频内容的发布运营，熟悉视频号内容发布流程。',
+        '根据既定推广方案执行直播加热操作，协助账号获取付费流量。'
+      ],
+      en: [
+        'Published short-form videos for a teacher-led personal brand account on WeChat Channels.',
+        'Supported the publishing and distribution of AIGC and code-driven video content.',
+        'Executed livestream promotion according to predefined plans to support paid traffic acquisition.'
+      ]
+    } as { zh: string[]; en: string[] },}
+  ],
   // —— 选填：留空就不显示 ——
   city: { zh: '北京', en: 'Beijing' } as B,
   cet6: '',                               // 例：CET-6 585

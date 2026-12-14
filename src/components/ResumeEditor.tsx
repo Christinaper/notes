@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { projects, slugOk, type Variant } from '../resume'
 import { variants } from '../variants'
+import { jobsOf } from '../jobs'
 import type { B } from '../lang'
 
 type Draft = Variant
@@ -44,6 +45,12 @@ export default function ResumeEditor({ saved, onDraft }: { saved: Variant; onDra
     ;[a[i], a[j]] = [a[j], a[i]]; return { ...x, projects: a }
   })
   const setProj = (i: number, p: Partial<Draft['projects'][number]>) => setD(x => ({ ...x, projects: x.projects.map((q, k) => k === i ? { ...q, ...p } : q) }))
+  const allJobs = jobsOf()
+  const dWork: NonNullable<Draft['work']> = d.work ?? allJobs.map(j => ({ id: j.id }))   // 没有 work 字段时等于“全部显示”
+  const setWork = (w: NonNullable<Draft['work']>) => set({ work: w })
+  const moveJob = (i: number, dir: -1 | 1) => { const a = [...dWork]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; setWork(a) }
+  const setJob = (i: number, p: Partial<NonNullable<Draft['work']>[number]>) => setWork(dWork.map((q, k) => k === i ? { ...q, ...p } : q))
+  const jobsNotIn = allJobs.filter(j => !dWork.some(w => w.id === j.id))
   const notIn = Object.keys(projects).filter(id => !d.projects.some(p => p.id === id))
 
   const save = async (v: Draft) => {
@@ -89,6 +96,25 @@ export default function ResumeEditor({ saved, onDraft }: { saved: Variant; onDra
         )
       })}
       {notIn.length > 0 && <div className="ed-row">加入：{notIn.map(id => <button key={id} onClick={() => setD(x => ({ ...x, projects: [...x.projects, { id }] }))}>{projects[id].name.zh.split('：')[0]}</button>)}</div>}
+
+      <h3>工作经历：勾选、排序、改写</h3>
+      {dWork.map((w, i) => {
+        const base = allJobs.find(j => j.id === w.id)
+        return (
+          <fieldset key={w.id} className="ed-proj">
+            <legend>{base ? `${base.company.zh || base.id}（${base.period}）` : `${w.id}（profile.ts 里没有这个 id）`}</legend>
+            <div className="ed-row">
+              <button onClick={() => moveJob(i, -1)} disabled={i === 0}>上移</button>
+              <button onClick={() => moveJob(i, 1)} disabled={i === dWork.length - 1}>下移</button>
+              <button onClick={() => setWork(dWork.filter((_, k) => k !== i))}>这份简历不放这段</button>
+            </div>
+            <Pair label={`职位（留空用默认：${base?.role.zh ?? ''}）`} v={w.role ?? { zh: '', en: '' }} on={role => setJob(i, { role })} />
+            <Lines label="要点（留空用默认）" v={w.points ?? { zh: [], en: [] }} on={points => setJob(i, { points })} rows={4} />
+            <button className="ed-small" onClick={() => base && setJob(i, { points: { zh: [...base.points.zh], en: [...base.points.en] } })}>把默认要点复制进来再改</button>
+          </fieldset>
+        )
+      })}
+      {jobsNotIn.length > 0 && <div className="ed-row">加入：{jobsNotIn.map(j => <button key={j.id} onClick={() => setWork([...dWork, { id: j.id }])}>{j.company.zh || j.id}</button>)}</div>}
 
       <h3>技能</h3>
       {d.skills.map((s, i) => (
