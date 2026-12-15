@@ -19,14 +19,32 @@ export const profile = {
   work: [
   {
     id: "main",
-    company: { zh: '示例科技有限公司', en: 'Example Technology' } as B,
+    company: { zh: '科润数据', en: 'Example Technology' } as B,
     role: { zh: '前端开发', en: 'Front-end Developer' } as B,
-    period: '2023.09 - 2024.09',
+    period: '2023.09 - 2024.08',
     points: { 
       zh: ['使用 React 开发产品页面与交互组件，完成 API 对接及业务功能实现。'], 
       en: ['Developed product interfaces and interactive components with React, integrating APIs and implementing business features.']
     } as { zh: string[]; en: string[] }, // 一到两句实际做过的事
-  }, {
+  }, 
+  {
+    id: "remote",
+    company: { zh: 'Galavani Capital', en: 'Galavani Capital' } as B,
+    role: { zh: 'Python', en: 'Python Developer' } as B,
+    period: '2024.08 - 2025.06',
+    points: { 
+      zh: [
+        '使用 Python、FastAPI 开发业务服务，按照分层架构组织 API 路由、业务逻辑及数据访问代码，提升模块可维护性。',
+        '基于 PostgreSQL 和 SQLAlchemy 实现数据模型、关联查询及事务处理，优化常用业务查询。',
+        '使用 Redis 缓存高频访问数据，减少数据库重复查询，改善接口响应性能。',
+        '使用 Celery 实现异步任务处理，将耗时操作从 HTTP 请求中分离，支持任务调度及失败重试。',
+        '使用 Docker 容器化应用，通过 Linux 环境部署和日志排查维护服务运行。',
+        '使用 Pytest、HTTPX 编写接口测试，覆盖核心业务逻辑、请求校验及异常场景。'
+      ], 
+      en: ['test']
+    } as { zh: string[]; en: string[] }, // 一到两句实际做过的事
+  },
+  {
    id: "studio",
    company: { zh: '兼职项目 / 内容团队', en: 'Part-time Content Project' } as B,
     role: { zh: '视频号内容运营协助', en: 'WeChat Channels Content Operations Assistant' } as B,

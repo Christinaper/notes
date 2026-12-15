@@ -18,15 +18,20 @@ export const projects: Record<string, Project> = {
     kind: { zh: '个人项目', en: 'Personal project' },
     stack: ['Python', 'DeepSeek API', 'bubblewrap', 'JSONL'],
     summary: {
-      zh: '从零写的一个命令行 Agent 运行框架，约 350 行 Python。重点不在调用模型，而在模型之外那一圈：谁允许它做什么、出错怎么办、做过什么能不能查。',
-      en: 'A command-line agent harness written from scratch, about 350 lines of Python. The point is not calling the model but everything around it: what it is allowed to do, what happens on failure, and whether its actions can be audited.',
+      zh: '',
+      en: '',
     },
     points: {
       zh: [
-        '实现工具调用循环：模型提出调用，代码执行，结果作为观察回到下一轮',
-        '权限判断写在代码里，不交给提示词；先把动作写进 JSONL 日志再执行',
-        '工具出错或参数不合法时转成观察返回给模型，不让循环崩掉；超时按进程组整体终止',
-        '输出超长时保留头尾截断；统计每轮用量；命令放进 bubblewrap 沙箱，沙箱自检失败就拒绝运行',
+        '从零实现 Agent Loop，构建模型请求、工具调用、结果反馈及下一轮执行的基本闭环。',
+        '实现 Shell 工具调用及人工审批机制，对工具执行设置明确的权限边界。',
+        '通过子进程隔离 API Key，避免模型调用凭证暴露在工具执行环境。',
+        '设计 JSONL 执行日志，采用执行前记录策略，保留工具调用和执行过程。',
+        '实现命令超时处理，并在超时后终止整个进程组。',
+        '将工具错误和非法参数转换为模型可观察的执行结果，避免单次工具失败导致整个 Agent 崩溃。',
+        '基于 bubblewrap 构建命令沙箱，限制文件系统写入、网络访问和环境变量。',
+        '使用 12 项确定性探针验证沙箱隔离边界，并记录实际行为与预期之间的差异。',
+        '开展上下文截断和沙箱信息披露实验，分析执行框架设计对模型行为的影响。',
       ],
       en: [
         'Implemented the tool-calling loop: the model proposes a call, code executes it, the result returns as an observation',

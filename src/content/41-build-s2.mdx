@@ -7,15 +7,32 @@ short: S1 和 S2 并排走一遍，附迁移、回滚、重启和索引的现场
 wide: true
 ---
 
-import s1 from './code/s2_s1.py?raw'
+import s1 from './code/s1_sqlite.py?raw'
 import s2 from './code/s2_main.py?raw'
 import m2 from './code/s2_0002.py?raw'
+import compose from './code/s2_compose.yaml?raw'
+import db from './code/s2_db.py?raw'
 
-> S1 页比的是“同一个请求，三个版本”。这一页比两个：S1（sqlite3 重构版）和 S2（SQLAlchemy + PostgreSQL）。**接口没变，变的是路由函数后面那段路。** 点时序图的每一步，右边跳到对应代码，下面是请求、SQL 或报错。
+> S1 页比的是“同一个请求，三个版本”。这一页比两个：S1（sqlite3 重构版）和 S2（SQLAlchemy + PostgreSQL）。**原有接口没变，变的是路由函数后面那段路，还有启动方式。** 点时序图的每一步，右边跳到对应代码，下面是请求、SQL 或报错。
 
 <Problem>
 看懂这一页，要能回答三个问题：<strong>换库时哪些东西没变，表结构怎么在不丢数据的情况下改，写到一半出错时发生什么</strong>。
 </Problem>
+
+## 启动：一条命令发生了什么
+
+S1 是 `uvicorn` 一个进程，导入模块时顺手建表。S2 有先后顺序。
+
+<Flow actors={['你', 'Compose', 'db 容器', 'api 容器']} scenarios={[
+  { name: 'docker compose up', file: 'compose.yaml', code: compose, steps: [
+    { from: 0, to: 1, label: 'up --build', at: [1, 3], note: 'Compose 读这个文件，里面有两个服务。', evidence: `docker compose up --build` },
+    { from: 1, to: 2, label: '启动数据库', payload: 'postgres:16-alpine', at: [4, 13], note: '数据写进 pgdata 卷，删掉容器也还在。', evidence: `127.0.0.1:5433->5432/tcp` },
+    { from: 2, to: 1, label: 'healthy', payload: 'pg_isready', kind: 'wait', at: [14, 18], note: '容器起来了不等于能接连接。每 2 秒问一次，通了才算健康。', evidence: `Up 22 minutes (healthy)` },
+    { from: 1, to: 3, label: '启动后端', payload: '等 healthy 之后', at: [24, 26], note: 'depends_on 保证顺序。连接地址里的主机名 db 就是上面那个服务名。' },
+    { from: 3, to: 2, label: 'alembic upgrade head', at: [22, 23], note: '这条命令写在 Dockerfile 的最后一行：先迁移，成功了才启动服务。', evidence: `CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app ..."]` },
+    { from: 3, to: 0, label: ':8000 可访问', kind: 'ok', at: [27, 28], note: '端口只绑在 127.0.0.1，局域网里别的机器访问不到。' },
+  ]},
+]} />
 
 ## 同一个请求，两个版本
 
@@ -48,6 +65,16 @@ import m2 from './code/s2_0002.py?raw'
 | 建表 | 启动时 `create table if not exists` | Alembic 迁移 |
 | 布尔值 | 存 0 / 1 | 真正的 boolean |
 | 时间 | Python 生成，存文本 | 数据库生成，`timestamptz` |
+
+### Session 从哪来
+
+`put_progress` 参数里的 `Depends(get_session)` 指向这里。
+
+<Walk code={db} steps={[
+  { at: [8, 12], title: '地址', note: '从 DATABASE_URL 读。容器里主机名是 db、端口 5432；在 WSL 里直接跑测试时是 localhost:5433。' },
+  { at: [16, 17], title: 'engine 和 Session 工厂', note: 'engine 是连接池，一个进程一个。SessionLocal 每次调用生产一个新 Session。' },
+  { at: [20, 23], title: 'get_session', note: 'yield 之前交出 Session，请求处理完回来，with 负责关闭。S1 的 db() 做的是同一类事，但提交挪到了路由里的 session.begin()。' },
+]} />
 
 ## 改表结构：S1 那次删库，现在怎么做
 
@@ -138,6 +165,34 @@ ERROR:  new row for relation "checkins" violates check constraint "ck_checkins_e
   { at: [73, 77], title: 'GET /status', note: 'count 和 count filter 一次出总数和完成数。' },
 ]} />
 
+## 这版和 S1 不一样、或没做的
+
+| 事情 | 现状 | 影响 |
+|---|---|---|
+| `note` 长度 | S1 重构版限 500 字，S2 没限 | 超长内容会被存下。要限就在 `schemas.py` 加 `max_length` |
+| 新增内容 | `GET /checkins`，打卡的 `completed` 字段 | 旧请求照常可用 |
+| 时间格式 | 结尾从 `+00:00` 变成 `Z` | 表示同一时刻 |
+| 旧数据 | `notes.db` 没有搬过来 | 需要的话单独写导入脚本 |
+| 手写版本号迁移 | S1 页提过先写一次 `user_version` 版，这次直接用了 Alembic | 想补可以当练习 |
+| 异步、分层、生产密钥 | 没做 | 当前规模用不上 |
+
+## 用 TypeScript 对照
+
+| Python | 作用 | TS 里的对应 |
+|---|---|---|
+| `Mapped[...]` 模型 | 用代码描述表 | Drizzle / Prisma 的 schema |
+| Alembic | 有版本的改表步骤 | Prisma Migrate、drizzle-kit |
+| `with session.begin()` | 一组写入同进同退 | `db.transaction(async tx => ...)` |
+| `Depends(get_session)` | 调用前准备好依赖，用完收拾 | NestJS 的依赖注入 |
+| `yield` 版依赖 | 前半段准备，后半段清理 | 中间件里 `await next()` 前后两段 |
+
+## 验证记录
+
+| 项 | 来源 |
+|---|---|
+| `docker compose up`、17 个测试、SQL 日志、索引两组数字 | 你的机器 |
+| 迁移降级输出、回滚日志、重启对比、故意弄坏事务 | Claude 的沙箱（PostgreSQL 16） |
+
 ## 自测
 
 <Ask q="换库时，什么没变？">接口的路径、请求体、返回内容和状态码。S1 的 10 个测试，断言一字未改就能通过，证明的就是这件事。</Ask>
@@ -146,4 +201,12 @@ ERROR:  new row for relation "checkins" violates check constraint "ck_checkins_e
 
 <Ask q="flush 和 commit 有什么区别？">flush 把 SQL 发给数据库，事务还开着，可以撤销。commit 之后才算写入。</Ask>
 
+<Ask q="写到一半出错时发生什么？">异常离开 session.begin() 的 with 块，事务回滚，前面已经执行的插入和更新一起撤销，客户端收到错误。</Ask>
+
+<Ask q="为什么不能数据库容器一启动就启动后端？">进程启动了不代表能接连接。后端第一件事是跑迁移，连不上就会退出，所以要等 healthcheck 通过。</Ask>
+
 <Ask q="索引的代价是什么？">占空间，并且每次插入和更新相关列时都要维护。</Ask>
+
+## 掌握标记
+
+不看页面能回答开头三个问题，再在侧边栏把它标成已掌握。
