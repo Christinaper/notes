@@ -1,0 +1,71 @@
+{
+  "slug": "fullstack-002",
+  "order": 5,
+  "label": {
+    "zh": "全栈",
+    "en": "Full-stack"
+  },
+  "target": {
+    "zh": "全栈开发",
+    "en": "Full-stack Developer"
+  },
+  "intro": {
+    "zh": "具备 Web 应用开发与独立项目交付经验，拥有 React, TypeScript 前端开发背景，同时具备 Python 应用开发、数据库存储、API 集成和 Linux 部署实践。能够理解业务需求并将其转化为可运行的软件功能，具备跨前后端协作和独立排查问题的能力。",
+    "en": ""
+  },
+  "summary": {
+    "zh": [],
+    "en": [
+      "Write APIs with FastAPI + sqlite3, backed by 10 pytest cases covering validation, idempotent writes and data surviving a restart",
+      "Reproduce before fixing: documented a failure where a schema change left the old database unmigrated and a leaked connection locked it",
+      "Front end in React + TypeScript + MDX; comfortable reading English technical documentation; bilingual Chinese and English"
+    ]
+  },
+  "showPlatforms": false,
+  "work": [
+    {
+      "id": "main"
+    },
+    {
+      "id": "remote"
+    }
+  ],
+  "projects": [
+    {
+      "id": "harness"
+    }
+  ],
+  "skills": [
+    {
+      "k": {
+        "zh": "后端",
+        "en": "Backend"
+      },
+      "v": {
+        "zh": "Python、FastAPI、Pydantic、sqlite3、pytest",
+        "en": "Python, FastAPI, Pydantic, sqlite3, pytest"
+      }
+    },
+    {
+      "k": {
+        "zh": "前端",
+        "en": "Frontend"
+      },
+      "v": {
+        "zh": "React、JavaScript、TypeScript、Vue、TailwindCSS",
+        "en": "React / JavaScript / TypeScript / Vue / TailwindCSS"
+      }
+    },
+    {
+      "k": {
+        "zh": "部署",
+        "en": "Runtime & Deployment"
+      },
+      "v": {
+        "zh": "Linux、WSL2、systemd、Git",
+        "en": "Linux / WSL2 / systemd / Git"
+      }
+    }
+  ],
+  "updated": "2026-12-15T08:44:11.371Z"
+}

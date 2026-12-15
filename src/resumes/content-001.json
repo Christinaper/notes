@@ -1,0 +1,80 @@
+{
+  "slug": "content-001",
+  "order": 4,
+  "label": {
+    "zh": "内容运营",
+    "en": "Content"
+  },
+  "target": {
+    "zh": "内容运营 / 新媒体运营",
+    "en": "Content Operations / Social Media"
+  },
+  "intro": {
+    "zh": "具备软件开发背景和 AIGC 内容生产经验，能够独立完成短视频选题、脚本、制作与发布。",
+    "en": "Developer background with AIGC content production experience, independently handling short-video topics, scripts, production and publishing."
+  },
+  "summary": {
+    "zh": [
+      "具备短视频完整生产能力：从内容策划、脚本撰写到 AI 辅助及代码驱动制作",
+      "有微信视频号内容发布及直播推广执行经验，了解社交媒体内容分发流程",
+      "中英双语；具备软件开发背景，能理解技术产品并转化为通俗易懂的内容"
+    ],
+    "en": [
+      "End-to-end short-video production: content planning, scripting, AI-assisted and code-driven production",
+      "Experience in WeChat Channels publishing and livestream promotion execution",
+      "Bilingual in Chinese and English; developer background with the ability to explain technical products in plain language"
+    ]
+  },
+  "showPlatforms": true,
+  "projects": [
+    {
+      "id": "Mono英语馆"
+    },
+    {
+      "id": "confettia"
+    }
+  ],
+  "skills": [
+    {
+      "k": {
+        "zh": "语言",
+        "en": "Languages"
+      },
+      "v": {
+        "zh": "中文（母语）；可阅读英文社区与技术文档、撰写社媒文案",
+        "en": "Chinese (native); able to read English communities and technical docs and write social copy"
+      }
+    },
+    {
+      "k": {
+        "zh": "内容运营",
+        "en": "Content Operations"
+      },
+      "v": {
+        "zh": "短视频选题策划、脚本撰写、内容发布、账号运营协作",
+        "en": "Short-video planning, scripting, publishing and account operations support"
+      }
+    },
+    {
+      "k": {
+        "zh": "内容制作",
+        "en": "Content Production"
+      },
+      "v": {
+        "zh": "AIGC 内容生成、AI 辅助创作、HTML / SVG 代码驱动视频",
+        "en": "AIGC generation, AI-assisted creation, HTML / SVG code-driven video"
+      }
+    },
+    {
+      "k": {
+        "zh": "AI 与技术",
+        "en": "AI & Tech"
+      },
+      "v": {
+        "zh": "LLM 应用、AI 编程工具、Python、JavaScript",
+        "en": "LLM applications, AI coding tools, Python, JavaScript"
+      }
+    }
+  ],
+  "updated": "2026-12-14T03:45:26.964Z"
+}

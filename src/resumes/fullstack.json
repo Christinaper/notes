@@ -10,8 +10,8 @@
     "en": "Python Full-stack Developer"
   },
   "intro": {
-    "zh": "前端开发背景，现在用 Python 做后端，用 React + TypeScript 做前端，一个人把接口、数据和页面做通。",
-    "en": "Front-end background. I now build the back end in Python and the front end in React + TypeScript, and take a feature from API to data to page on my own."
+    "zh": "具备 Web 应用开发与独立项目交付经验，拥有 React、JavaScript、TypeScript 前端开发背景，同时具备 Python 应用开发、数据库存储、API 集成和 Linux 部署实践。能够理解业务需求并将其转化为可运行的软件功能，具备跨前后端协作和独立排查问题的能力。",
+    "en": ""
   },
   "summary": {
     "zh": [
@@ -26,7 +26,7 @@
     ]
   },
   "showPlatforms": false,
-  "work": [{"id": "main"}],
+  "work": [{"id": "main"}, {"id": "remote"}],
   "projects": [
     {
       "id": "notes"
@@ -55,18 +55,18 @@
         "en": "Frontend"
       },
       "v": {
-        "zh": "TypeScript、React、HTML / CSS / JavaScript",
-        "en": "TypeScript, React, HTML / CSS / JavaScript"
+        "zh": "React、JavaScript、TypeScript、Vue、TailwindCSS",
+        "en": "React / JavaScript / TypeScript / Vue / TailwindCSS"
       }
     },
     {
       "k": {
-        "zh": "工具",
-        "en": "Tools"
+        "zh": "",
+        "en": "Runtime & Deployment"
       },
       "v": {
-        "zh": "Linux / WSL2、Git / GitHub、AI 编程工具",
-        "en": "Linux / WSL2, Git / GitHub, AI coding tools"
+        "zh": "Linux、WSL2、systemd、Git",
+        "en": "Linux / WSL2 / systemd / Git"
       }
     }
   ]
