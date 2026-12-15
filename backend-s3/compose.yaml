@@ -1,0 +1,31 @@
+# 一条命令起：docker compose up --build（先在 backend-s2 里 docker compose down，端口 5433 和 8000 会冲突）
+name: notes-s3
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: notes
+      POSTGRES_PASSWORD: notes   # 只用于本机开发；端口只绑 127.0.0.1
+      POSTGRES_DB: notes
+    ports:
+      - "127.0.0.1:5433:5432"    # 用 5433，避开本机可能已有的 PostgreSQL
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notes -d notes"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://notes:notes@db:5432/notes
+    depends_on:
+      db:
+        condition: service_healthy   # 数据库能接连接了才启动
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  pgdata:

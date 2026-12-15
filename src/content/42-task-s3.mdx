@@ -1,0 +1,54 @@
+---
+section: Build
+id: task-s3
+order: 2.5
+title: S3 任务：登录放在后端，客户端用命令行
+short: 注册、会话令牌、每个人只看到自己的数据；不做网页登录
+---
+
+<Problem>S3 要学的是<strong>身份和权限</strong>：密码怎么存、会话怎么发和作废、“别人的数据访问不到”怎么用测试证明。这些全在后端。登录页只是其中一个客户端，命令行是另一个，调的是同一组接口，所以<strong>S3 先不做网页登录</strong>。</Problem>
+
+## 为什么这样定
+
+- 面试被追问的是：密码为什么用 scrypt 不用 SHA-256、令牌为什么只存哈希、越权怎么测，不是表单长什么样。
+- 站是你本地优先的工具，用命令行登录和你的使用方式一致。
+- 以后想要网页，只是再写一个客户端，后端不用改；要做的新决定是令牌放 cookie 还是内存（见 `README.md` 的“已知没做的”）。
+- 原来路线里的“React 页面接 API”现在是**可选项**，不影响 S3 算完成。
+
+## 完成的标准
+
+“别人的数据访问不到”，并且有测试证明。参考实现里是 `tests/test_s3.py` 的三个用例，我故意把权限检查改坏五次，对应测试每次都变红。
+
+## 做法：先跑，再读，再自己写
+
+参考实现在 `backend-s3/`（复制自 `backend-s2/`，**没有新增依赖**），操作指南是里面的 `GUIDE.md`，共 5 关。
+
+<Checklist id="s3-gates" items={[
+  '第 1 关：pytest 全绿（44 个）。前 17 个就是 S2 的测试，原样通过',
+  '第 2 关：用 cli.py 走完 register、login、progress、checkin、status、logout',
+  '第 3 关：用 psql 看 users 和 sessions，确认里面没有明文密码和令牌',
+  '第 4 关：用两个用户 curl，bob 取 alice 的数据得到 [] 和 404',
+  '第 5 关：删掉 user_id 过滤，看 test_users_do_not_see_each_others_progress 变红，再还原',
+  '能口头回答 GUIDE.md 里的 5 个自检题',
+]} />
+
+想自己写一遍：像 S2 那样新建 `backend-s3-mine/`，只拷 `tests/`、`pytest.ini`、`requirements.txt`、`compose.yaml`、`alembic.ini`、`migrations/env.py`，再写 `app/` 和迁移 0004，让测试变绿。建议顺序：
+
+1. `models.py` 加 `User`、`AuthSession`，给两张业务表加 `user_id`，写迁移 0004（旧数据怎么办，是这一步最值得想的问题）
+2. `auth.py`：`hash_password`、`verify_password`，先让 `test_password_hash_is_salted_and_verifies` 变绿
+3. 注册、登录、`current_user`，再给每个接口加 `user_id` 条件
+4. 最后写 `cli.py`
+
+## 你会碰到的几个点
+
+<Ask q="为什么 current_session 里要写 session.commit()？">它先读了一次数据库，SQLAlchemy 的 Session 自动开了一个事务；路由里再写 `with session.begin()` 就会报 “A transaction is already begun”。读完身份就提交，结束这个只读事务。我去掉它跑过，S1 的测试会整批报这个错。</Ask>
+<Ask q="为什么别人的条目是 404 不是 403？">403 等于告诉对方“它存在，只是你不能碰”。归属条件写在查询的 where 里，别人的条目对你来说就是不存在。</Ask>
+<Ask q="为什么用户不存在也要算一次哈希？">否则“用户不存在”会比“密码错”快得多，攻击者可以靠响应时间猜出哪些用户名存在。</Ask>
+<Ask q="旧数据没有 user_id，迁移怎么办？">0004 先加可空的列，把旧数据归给占位用户 `legacy`（密码哈希是 `!`，永远登不进去），再改成 NOT NULL。表是空的就不建 `legacy`。两种情况都有测试。</Ask>
+
+## 验证记录
+
+- 44 个测试在沙箱的 PostgreSQL 16 上全部通过；用真实的 uvicorn 走过命令行流程和 curl 的越权步骤。
+- 五处故意改坏，每处都有对应测试变红：漏掉列表的用户过滤、漏掉打卡里的归属检查、不检查过期、退出不作废、登录错误信息不一致。
+- 没验证：`docker compose` 的命令；密码哈希耗时的具体数字；并发注册同一个用户名（依赖数据库唯一约束，没有专门压测）。
+- 没做：登录限速、HTTPS、改密码。公网部署前要补，已记在 `README.md`。
