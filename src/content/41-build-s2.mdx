@@ -1,0 +1,149 @@
+---
+section: Build
+id: build-s2
+order: 2
+title: S2 拆解：同一个请求，换了数据库之后
+short: S1 和 S2 并排走一遍，附迁移、回滚、重启和索引的现场
+wide: true
+---
+
+import s1 from './code/s2_s1.py?raw'
+import s2 from './code/s2_main.py?raw'
+import m2 from './code/s2_0002.py?raw'
+
+> S1 页比的是“同一个请求，三个版本”。这一页比两个：S1（sqlite3 重构版）和 S2（SQLAlchemy + PostgreSQL）。**接口没变，变的是路由函数后面那段路。** 点时序图的每一步，右边跳到对应代码，下面是请求、SQL 或报错。
+
+<Problem>
+看懂这一页，要能回答三个问题：<strong>换库时哪些东西没变，表结构怎么在不丢数据的情况下改，写到一半出错时发生什么</strong>。
+</Problem>
+
+## 同一个请求，两个版本
+
+先看 `PUT /progress/python`。
+
+<Flow actors={['客户端', '路由函数', 'SQLAlchemy', '数据库']} scenarios={[
+  { name: 'S1 sqlite3', file: 's1_sqlite.py', code: s1, steps: [
+    { from: 0, to: 1, label: 'PUT /progress/python', payload: '{"done": true}', at: [62, 63], note: 'uvicorn 收到请求，FastAPI 按方法和路径找到函数，Pydantic 先检查请求体。', evidence: `PUT /progress/python\n{"done": true}` },
+    { from: 1, to: 3, label: 'with db()', payload: '打开连接 + 事务', at: [64, 64], note: '每个请求打开一次 notes.db。中间没有别的层。' },
+    { from: 1, to: 3, label: 'insert … on conflict', payload: "('python', 1)", at: [65, 69], note: 'SQL 是你自己写的字符串，值走 ? 占位符。', evidence: `insert into progress (id, done) values (?, ?)\non conflict(id) do update set done = excluded.done` },
+    { from: 1, to: 3, label: '离开 with', payload: 'commit，close', at: [64, 69], kind: 'ok', note: '正常离开就提交，然后关闭连接。' },
+    { from: 1, to: 0, label: '200', payload: '{id, done}', at: [70, 70], kind: 'ok', note: '返回。' },
+  ]},
+  { name: 'S2 SQLAlchemy', file: 'app/main.py', code: s2, steps: [
+    { from: 0, to: 1, label: 'PUT /progress/python', payload: '{"done": true}', at: [29, 30], note: '入口和 S1 一样。多出来的 Depends(get_session) 是说：调用我之前，先给我一个 Session。', evidence: `PUT /progress/python\n{"done": true}` },
+    { from: 1, to: 2, label: '拼出语句对象', payload: '还没发给数据库', at: [33, 34], note: '这两行只是在 Python 里描述要做什么，数据库还不知道。', evidence: `insert(Progress).values(...).on_conflict_do_update(...)` },
+    { from: 2, to: 3, label: 'BEGIN', at: [35, 35], note: '进入 with session.begin()，开启事务。连接从连接池里取，不是新建。', evidence: `INFO sqlalchemy.engine.Engine BEGIN (implicit)` },
+    { from: 2, to: 3, label: 'INSERT … ON CONFLICT', payload: "('python', True)", at: [36, 36], note: '这是你机器上 echo=True 打出来的日志。和 S1 是同一条 SQL，只是由 SQLAlchemy 生成。', evidence: `INSERT INTO progress (id, done) VALUES (%(id)s::VARCHAR, %(done)s)\nON CONFLICT (id) DO UPDATE SET done = excluded.done\n{'id': 'python', 'done': True}` },
+    { from: 2, to: 3, label: 'COMMIT', at: [35, 36], kind: 'ok', note: 'with 块正常结束就提交。到这一步数据才算写入。连接随后还回池里。', evidence: `INFO sqlalchemy.engine.Engine COMMIT` },
+    { from: 1, to: 0, label: '200', payload: '{id, done}', at: [37, 37], kind: 'ok', note: '返回的内容和 S1 一样，所以测试不用改。', evidence: `{"id":"python","done":true}` },
+  ]},
+]} />
+
+| | S1 | S2 |
+|---|---|---|
+| 数据库在哪 | `notes.db` 文件 | PostgreSQL 进程，数据在 `pgdata` 卷 |
+| SQL | 自己写 | SQLAlchemy 生成 |
+| 提交和回滚 | `db()` | `with session.begin()` |
+| 连接 | 每次新开，用完关 | 从连接池取，用完还 |
+| 建表 | 启动时 `create table if not exists` | Alembic 迁移 |
+| 布尔值 | 存 0 / 1 | 真正的 boolean |
+| 时间 | Python 生成，存文本 | 数据库生成，`timestamptz` |
+
+## 改表结构：S1 那次删库，现在怎么做
+
+S1 改 `created_at` 只能删库。`0002` 改的是同一个字段，数据留下了。
+
+<Flow actors={['你', 'Alembic', 'PostgreSQL']} scenarios={[
+  { name: '升级', file: 'migrations/versions/0002', code: m2, steps: [
+    { from: 0, to: 1, label: 'alembic upgrade head', at: [9, 10], note: 'down_revision 指向上一版，三个文件靠它串成一条链。', evidence: `0001 → 0002 → 0003 (head)` },
+    { from: 1, to: 2, label: '查当前版本', payload: 'alembic_version', at: [9, 10], note: '数据库里只记一个版本号。Alembic 从这里开始往后跑。', evidence: `select * from alembic_version;\n version_num\n-------------\n 0001` },
+    { from: 1, to: 2, label: 'ALTER TABLE', payload: 'USING … AT TIME ZONE', at: [15, 23], note: '原地改列类型。USING 说明旧值怎么换算：当作 UTC。', evidence: `ALTER TABLE checkins ALTER COLUMN created_at\n  TYPE TIMESTAMP WITH TIME ZONE USING created_at AT TIME ZONE 'UTC';\nALTER TABLE checkins ALTER COLUMN created_at SET DEFAULT now();` },
+    { from: 1, to: 2, label: '版本号改为 0002', at: [9, 9], kind: 'ok', note: '结构和版本号在同一个事务里改，失败就一起撤销。', evidence: `UPDATE alembic_version SET version_num='0002'\nWHERE alembic_version.version_num = '0001';` },
+  ]},
+  { name: '降级', file: 'migrations/versions/0002', code: m2, steps: [
+    { from: 0, to: 1, label: 'alembic downgrade 0001', at: [26, 26], note: '按相反方向执行 downgrade()。' },
+    { from: 1, to: 2, label: 'ALTER TABLE', payload: '改回无时区', at: [27, 33], note: '这段反向操作是人写的。写错或没写，就退不回去。', evidence: ` created_at | timestamp without time zone | (now() AT TIME ZONE 'utc'::text)` },
+    { from: 2, to: 0, label: '旧数据还在', kind: 'ok', at: [32, 32], note: '时间值不变，只是没有时区后缀了。' },
+  ]},
+]} />
+
+### 像 git，但有三处不同
+
+| | git | Alembic |
+|---|---|---|
+| 串成链 | 提交指向父提交 | `down_revision` 指向上一版 |
+| 现在在哪 | `HEAD` | 数据库里的 `alembic_version` |
+| 存什么 | 文件内容的快照 | 手写的改动步骤 |
+| 退回去 | 文件原样恢复 | 执行 `downgrade()`，删掉的列里的数据回不来 |
+| 切换代码版本时 | 文件跟着变 | 数据库**不会**跟着变，要另外执行命令 |
+
+迁移文件本身由 git 管，数据库的结构由 Alembic 管。
+
+## 写到一半出错
+
+打卡时顺手完成两项，其中一项不存在。
+
+<Flow actors={['客户端', '路由函数', 'PostgreSQL']} scenarios={[
+  { name: 'S2 整体回滚', file: 'app/main.py', code: s2, steps: [
+    { from: 0, to: 1, label: 'POST /checkins', payload: 'completed: [sql, nope]', at: [40, 41], note: 'sql 存在，nope 不存在。', evidence: `{"energy": 2, "note": "bad", "completed": ["sql", "nope"]}` },
+    { from: 1, to: 2, label: 'BEGIN + INSERT', payload: 'flush，未提交', at: [44, 47], note: 'flush 把 INSERT 发出去了，但事务还开着。', evidence: `BEGIN (implicit)\nINSERT INTO checkins (energy, note) VALUES (...) RETURNING checkins.id, checkins.created_at` },
+    { from: 1, to: 2, label: 'UPDATE sql', at: [48, 51], note: '第一项更新成功，同样还没提交。', evidence: `UPDATE progress SET done=... WHERE progress.id = 'sql' RETURNING progress.id` },
+    { from: 1, to: 2, label: 'UPDATE nope', payload: '返回 0 行', kind: 'wait', at: [48, 51], note: '没有这一项，found 是 None。', evidence: `UPDATE progress SET done=... WHERE progress.id = 'nope' RETURNING progress.id` },
+    { from: 1, to: 2, label: 'ROLLBACK', kind: 'fail', at: [52, 53], note: '异常离开 with 块，前面的插入和更新一起撤销。', evidence: `ROLLBACK` },
+    { from: 1, to: 0, label: '404', kind: 'fail', at: [52, 53], note: '库里和请求之前一模一样。下一条打卡的 id 会跳一个号，编号不回收。', evidence: `{"detail":"progress item not found: nope"}` },
+  ]},
+]} />
+
+故意弄坏的版本：把 `with session.begin()` 换成提前 `commit`，结果是 `1 failed, 16 passed`。失败的那个测试就是在保护这件事。
+
+S1 那次 `database is locked`，原因是出错后连接没关。S2 里 `get_session` 用 `with`，出错也会关闭 Session、还回连接。
+
+## 数据库重启之后
+
+连接池里留着旧连接。数据库一重启，它们就断了。`pool_pre_ping=True` 让 engine 在取出连接前先试一下。
+
+| 设置 | 重启数据库后的第一次查询 |
+|---|---|
+| 不加 `pool_pre_ping` | `OperationalError` |
+| 加了 | 正常返回 |
+
+## 索引：你机器上的数字
+
+10 万行，取最新 20 条。
+
+| | 执行计划 | 读了多少行 | 用时 |
+|---|---|---|---|
+| 有 `ix_checkins_created_at_id` | Index Scan Backward | 20 | 0.200 ms |
+| 降到 0002（没有索引） | Seq Scan，再 Sort | 100001 | 24.078 ms |
+
+读法：从最里面缩进的那一行往外看，`actual ... rows` 是真正处理的行数。代价是每次写入都要顺手维护索引。
+
+约束是另一道防线。绕过接口直接插 `energy = 9`：
+
+```
+ERROR:  new row for relation "checkins" violates check constraint "ck_checkins_energy"
+```
+
+接口层的 Pydantic 挡正常请求，数据库约束挡所有来源。
+
+## 代码走读（S2 的 main.py）
+
+<Walk code={s2} steps={[
+  { at: [12, 14], title: '三个来源', note: 'db 管连接，models 描述表，schemas 描述请求和响应。S1 里这些全在一个文件。' },
+  { at: [24, 26], title: 'GET /progress', note: 'Depends(get_session) 注入 Session。scalars 返回模型对象，response_model 把它们转成 JSON。' },
+  { at: [31, 37], title: 'PUT：幂等在这里', note: 'on_conflict_do_update 来自 PostgreSQL 方言包，对应 S1 的 on conflict do update。' },
+  { at: [44, 47], title: '事务开始', note: 'add 只是登记，flush 才发出 INSERT。提交要等 with 结束。' },
+  { at: [48, 55], title: '全成或全不成', note: '任何一项找不到就抛异常。refresh 取回数据库生成的 id 和时间。' },
+  { at: [58, 68], title: '按时间查', note: 'order_by 的两列和索引一致，所以数据库能直接沿索引倒着读。' },
+  { at: [73, 77], title: 'GET /status', note: 'count 和 count filter 一次出总数和完成数。' },
+]} />
+
+## 自测
+
+<Ask q="换库时，什么没变？">接口的路径、请求体、返回内容和状态码。S1 的 10 个测试，断言一字未改就能通过，证明的就是这件事。</Ask>
+
+<Ask q="为什么改表要写迁移？">已经存在的表不会因为代码里的定义变了而变化。迁移记录每一步怎么改、怎么退，数据能留下。</Ask>
+
+<Ask q="flush 和 commit 有什么区别？">flush 把 SQL 发给数据库，事务还开着，可以撤销。commit 之后才算写入。</Ask>
+
+<Ask q="索引的代价是什么？">占空间，并且每次插入和更新相关列时都要维护。</Ask>
