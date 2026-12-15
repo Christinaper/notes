@@ -1,0 +1,60 @@
+---
+section: Build
+id: task-s2
+order: 1.5
+title: S2 任务：自己写一遍，让 17 个测试变绿
+short: 测试和基础设施现成，app 和迁移自己写。给想自己动手的一遍
+---
+
+<Problem>S2 的参考实现已经给你了，你跑通并读懂了它。这页是<strong>第二遍：关掉参考实现，自己写</strong>，让同样的 17 个测试变绿。可以做完，也可以只做前几步，做到哪一步算哪一步。</Problem>
+
+> 不想从头写，也可以直接去看 [S2 拆解](#build-s2) 收尾，两条路都不冲突。
+
+## 准备一个新目录
+
+不要改 `backend-s2/`，它是参考答案。新建一个并行目录，只拷“规格”和“样板”：
+
+```bash
+cd ~/projects/notes
+mkdir -p backend-s2-mine/migrations/versions
+cp -r backend-s2/tests backend-s2/pytest.ini backend-s2/requirements.txt \
+      backend-s2/compose.yaml backend-s2/alembic.ini backend-s2-mine/
+cp backend-s2/migrations/env.py backend-s2/migrations/script.py.mako backend-s2-mine/migrations/
+cd backend-s2-mine
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+docker compose up -d db          # 只起数据库
+pytest -q                        # 应该报 No module named 'app'，这是起点
+```
+
+拷过来的东西是：**测试（规格）、compose 和 alembic 的样板**。你要写的是下面清单里的 `app/` 和 `migrations/versions/`。`env.py` 会 `from app.db import database_url` 和 `from app.models import Base`，所以这两个名字要叫这个。
+
+## 一步一步
+
+每一步结束运行 `pytest -q`。前面几步测试会因为依赖没写完而整体报错，这是正常的，**到第 4 步才会第一次出现绿色**。
+
+<Checklist id="s2-mine" items={[
+  '1. app/db.py：database_url()、engine（pool_pre_ping=True）、SessionLocal、get_session()。检查：python -c "from app.db import engine; print(engine.connect().exec_driver_sql(\'select 1\').scalar())" 输出 1',
+  '2. app/models.py：Base、Progress（id 文本主键，done 布尔）、Checkin（id 自增，energy，note，created_at）。先不加约束和索引，等第 7 步',
+  '3. migrations/versions/0001：revision 必须叫 "0001"，建 progress 和 checkins 两张表（created_at 先用不带时区的类型）。检查：alembic upgrade head，再用 psql 的 \\dt 看表',
+  '4. app/schemas.py 和 app/main.py 的 S1 部分：/health、GET /progress、PUT /progress/{id}、POST /checkins、GET /status。目标：前 10 个测试（test_api.py）全绿',
+  '5. GET /checkins?limit=：最新的在前，限制条数。目标：test_list_checkins_newest_first_and_limited',
+  '6. POST /checkins 带 completed 列表：同一个事务里写打卡并把列表里的条目标为完成，有不存在的条目就 404 并整体撤销。目标：test_checkin_marks_items_done、test_checkin_rolls_back_as_a_whole',
+  '7. migrations/versions/0002：created_at 改成 timestamptz，旧值按 UTC 理解（提示：ALTER COLUMN … TYPE … USING created_at AT TIME ZONE \'UTC\'），同时写 downgrade。models.py 同步改。目标：test_created_at_has_timezone、test_0002_keeps_old_timestamps_as_utc',
+  '8. migrations/versions/0003：加 energy 的 CHECK 约束 ck_checkins_energy 和索引 ix_checkins_created_at_id，models.py 里同样写上。目标：test_database_rejects_bad_energy_without_the_api、test_migrations_go_down_and_up（它会检查 models 和迁移一致）',
+  '9. 17 个全绿后，把你的 main.py 和参考的 main.py 放在一起对比，记下三处不一样的地方',
+]} />
+
+## 提示，按需要看
+
+<Ask q="第 3 步迁移怎么写？">`alembic revision -m "baseline"` 新建一个文件，把 `revision` 改成 `"0001"`，在 `upgrade()` 里用 `op.create_table(...)`，`downgrade()` 里 `op.drop_table(...)`。也可以加 `--autogenerate` 让它根据 `models.py` 生成草稿，但要自己检查。命令都在 [数据库](#tools-db)。</Ask>
+<Ask q="第 4 步里 PUT 的“有就更新”怎么写？">`from sqlalchemy.dialects.postgresql import insert`，再 `.on_conflict_do_update(...)`。完整写法在 [数据库](#tools-db) 的“三、SQLAlchemy”。</Ask>
+<Ask q="第 6 步怎么做到“整体撤销”？">把写打卡和更新条目都放进同一个 `with session.begin():` 里，找不到条目就在里面抛 `HTTPException(404)`，离开 with 时会 ROLLBACK。</Ask>
+<Ask q="时间返回的格式不对？">测试只要求 `created_at` 带时区。返回 ISO 格式字符串，pydantic 会处理。参考实现把 `+00:00` 换成了 `Z`，你可以不换。</Ask>
+<Ask q="卡住了怎么办？">只贴当前这一步的报错和你写的那一小段。先不要看参考实现，卡了很久再看对应那一段。</Ask>
+
+## 做完之后
+
+- 把 `backend-s2-mine/` 提交到 Git。
+- 对比表里的“三处不一样”可以写进 [S2 拆解](#build-s2) 的末尾，也可以只留在自己的笔记里。
+- 然后往下走：S3 和 S4 互相独立，见 [路线](#road-route)。

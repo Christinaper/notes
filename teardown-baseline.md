@@ -11,7 +11,9 @@ status: 试行，按使用反馈改
 ## 固定
 
 **文件**
-- 页面：`src/content/4N-build-sN.mdx`，`id: build-sN`，`section: Build`
+- 拆解页：`src/content/4N-build-sN.mdx`，`id: build-sN`，`section: Build`，`order: N`
+- 任务页（做之前读的任务书，做完归档）：`src/content/4N-task-sN.mdx`，`id: task-sN`，`section: Build`，`order: N-0.5`，排在同阶段拆解之前
+- 工具速查页：`src/content/3N-tools-<主题>.mdx`，`id: tools-<主题>`，`section: Tools`；命令表里用 ✓ 标你用过的，只按证据标
 - 代码副本：`src/content/code/sN_<原文件名>`，内容和源码一致
 - 引用前面阶段的代码，直接 `import` 原文件，不复制改名
 - 源码在各自阶段目录（`backend/`、`backend-s2/`……），拆解页不当源码用
@@ -35,4 +37,5 @@ status: 试行，按使用反馈改
 
 | 日期 | 页面 | 反馈 | 改了什么 |
 |---|---|---|---|
+| 2026-12-15 | 命名 | 路线页 road-s1 归档为 Build 里的任务页；新增任务页和 tools 页的命名 | 已补进“固定” |
 | 2026-12-15 | build-s2 | 第一版缺启动过程、`get_session`、差异和验证记录 | 已补 |

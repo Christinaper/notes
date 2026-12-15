@@ -1,0 +1,99 @@
+---
+section: Tools
+id: tools-docker
+order: 2
+title: Docker：常用命令速查
+short: 起服务、看日志、进容器、清理，按用途分组。标 ✓ 的是你已经用过的
+---
+
+<Problem>Docker 要记的东西很多，但日常只用<strong>一小撮命令</strong>。这页按“我想做什么”分组，<strong>✓ 表示你在 S2 里真的敲过</strong>，空白表示还没用到，不代表不重要。</Problem>
+
+## 先分清三样东西
+
+| 名词 | 是什么 | 类比 |
+|---|---|---|
+| 镜像 image | 打包好的文件系统和启动命令，只读 | 安装包 |
+| 容器 container | 镜像跑起来的一个实例 | 运行中的进程 |
+| 卷 volume | 容器外面的一块存储，容器删了它还在 | U 盘 |
+
+S2 里：`postgres:16-alpine` 是镜像；`notes-s2-db-1`、`notes-s2-api-1` 是容器；`pgdata` 是卷，数据库的数据都在里面。
+
+下面的命令分两类：`docker compose ...` 管**这个项目的一组容器**（读 `compose.yaml`，要在项目目录里运行）；`docker ...` 管**整台机器上的**镜像和容器。
+
+## 起和停（compose）
+
+| 用过 | 命令 | 作用 | 注意 |
+|---|---|---|---|
+| ✓ | `docker compose up --build` | 打包并启动，日志直接显示在终端 | Ctrl+C 会停掉服务 |
+| ✓ | `docker compose up --build -d` | 同上，后台运行 | 改了 `app/` 的代码要重新带 `--build` |
+|  | `docker compose up -d db` | 只启动 `db` 这一个服务 | 跑 pytest 只需要它 |
+|  | `docker compose stop` | 停，但容器和数据都保留 | |
+|  | `docker compose restart db` | 重启一个服务 | 想验证 `pool_pre_ping` 时用 |
+|  | `docker compose down` | 停并删掉容器，**卷保留** | 数据还在 |
+|  | `docker compose down -v` | 停并删掉容器**和卷** | **数据库数据全没**，想从空库开始才用 |
+
+## 看状态和日志
+
+| 用过 | 命令 | 作用 |
+|---|---|---|
+| ✓ | `docker ps` | 正在运行的容器 |
+| ✓ | `docker ps -a` | 所有容器，包括已退出的 |
+|  | `docker compose ps` | 只看这个项目的容器，带状态（`healthy` 等） |
+| ✓ | `docker compose logs -f api` | 持续看 `api` 的日志，Ctrl+C 只退出查看，服务不停 |
+|  | `docker compose logs --tail 50 db` | 只看最后 50 行 |
+| ✓ | `docker image ls` | 本机有哪些镜像、多大 |
+
+## 进容器里做事
+
+| 用过 | 命令 | 作用 |
+|---|---|---|
+| ✓ | `docker compose exec db psql -U notes` | 在 `db` 容器里开 psql，直接看数据库（见 [数据库](#tools-db)） |
+| ✓ | `docker compose exec api alembic current` | 在 `api` 容器里跑迁移命令；`upgrade`、`downgrade` 同理 |
+|  | `docker compose exec api sh` | 进 `api` 容器开一个 shell，`exit` 退出 |
+|  | `docker compose run --rm api <命令>` | 新开一个一次性容器跑命令，跑完删掉 |
+
+`exec` 要求容器已经在运行；`exec` 后面的命令是**在容器里**执行的，所以 `alembic`、`psql` 不用在你的系统里安装。
+
+## 清理
+
+| 用过 | 命令 | 作用 | 注意 |
+|---|---|---|---|
+|  | `docker compose down -v --rmi all` | 删本项目的容器、卷、镜像 | 项目整个不要了才用 |
+|  | `docker image rm <名字>` | 删某个镜像 | 有容器在用它会拒绝 |
+|  | `docker container prune` | 删所有已退出的容器 | 你的 `docker ps -a` 里那些老 hello-world 就可以这样清 |
+|  | `docker image prune` | 删没有名字的悬空镜像 | |
+|  | `docker builder prune` | 删构建缓存 | 影响所有项目，下次构建会变慢 |
+|  | `docker system df` | 看 Docker 占了多少空间 | 清理之前先看一眼 |
+
+## 检查安装
+
+| 用过 | 命令 | 作用 |
+|---|---|---|
+|  | `docker version` | Client 和 Server 两段都有，才说明 Docker Desktop 在运行 |
+|  | `docker compose version` | 确认有 compose |
+|  | `docker run --rm hello-world` | 拉一个最小镜像跑一遍，`--rm` 跑完自动删容器 |
+
+> 你的机器上有 `ollama/ollama`（约 9GB），不是 S2 的东西，清理时别一起删掉。
+
+## 出了问题先看哪里
+
+| 现象 | 先做 |
+|---|---|
+| `Cannot connect to the Docker daemon` | 打开 Docker Desktop，等它真正启动 |
+| 改了代码没效果 | 忘了 `--build`；`docker compose up --build -d` |
+| 服务起不来 | `docker compose logs <服务名>`，从最后一段错误往上读 |
+| `port is already allocated` | 端口被占。`compose.yaml` 里 `5433:5432` 左边是本机端口，换一个 |
+| 数据库“空了” | 多半是执行过 `down -v`，卷被删了 |
+| 磁盘越来越满 | `docker system df`，再按上面的清理表逐项处理 |
+
+## 验证记录
+
+- ✓ 标记依据：你在对话里贴过的终端输出和做完的关卡（`up --build`、`ps`、`image ls`、`logs -f api`、`exec` 进 db 和 api）。没有证据的一律没标。
+- 这些命令的行为来自 Docker 官方文档和 S2 的 `docker-setup.md`；沙箱里无法拉镜像，我没有实跑。
+
+## 自测
+
+<Ask q="`down` 和 `down -v` 差在哪？">`down` 删容器，卷保留，数据库数据还在；`down -v` 连卷一起删，数据没了。</Ask>
+<Ask q="改了 `app/main.py` 之后为什么浏览器里没变化？">`api` 是按 `Dockerfile` 打包进镜像的，代码是打包时复制进去的。要重新 `up --build -d`。</Ask>
+<Ask q="`docker compose exec api alembic current` 里的 `alembic` 在哪里运行？">在 `api` 容器里。`exec` 就是“在运行中的容器里执行”，所以你的系统不需要装 alembic。</Ask>
+<Ask q="容器删了，数据库里的数据为什么还在？">数据存在卷 `pgdata` 里，卷独立于容器。只有 `-v` 才会删它。</Ask>

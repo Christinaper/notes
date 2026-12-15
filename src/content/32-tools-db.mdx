@@ -1,0 +1,152 @@
+---
+section: Tools
+id: tools-db
+order: 3
+title: 数据库：sqlite3 → SQLAlchemy → psycopg → PostgreSQL
+short: 同一件事在四层里各怎么写，再加 psql 和 Alembic 的常用操作。标 ✓ 的是你用过的
+---
+
+<Problem>这几个名字经常被放在一起，其实是<strong>上下叠起来的几层</strong>：你的代码 → SQLAlchemy → 驱动 → 数据库。这页用“PUT 进度，重复发也只有一条”这一件事，把每一层各自负责什么摆出来。</Problem>
+
+## 一张图：谁负责什么
+
+| 层 | 是什么 | 在你的项目里 | 用过 |
+|---|---|---|---|
+| SQLite | 嵌在 Python 里的小数据库，数据是一个文件 | S1：`notes.db` | ✓ |
+| `sqlite3` | Python 标准库里连接 SQLite 的模块（驱动 + 接口） | S1：`s1_yours.py`、`s1_sqlite.py` | ✓ |
+| PostgreSQL | 独立运行的数据库服务，通过网络连接 | S2：compose 里的 `db` 容器 | ✓ |
+| `psycopg` | Python 连接 PostgreSQL 的**驱动**，负责收发数据 | S2：`requirements.txt`，你没直接写过它的代码 | 间接 |
+| SQLAlchemy | 在驱动之上：连接池、Session、事务、把 Python 写法翻成 SQL | S2：`db.py`、`models.py`、`main.py` | ✓ |
+| Alembic | SQLAlchemy 配套的迁移工具，管表结构的版本 | S2：`migrations/` | ✓ |
+| psql | PostgreSQL 自带的命令行客户端 | S2：`docker compose exec db psql` | ✓ |
+
+关系：S1 用 `sqlite3` 直接发 SQL；S2 你的代码只和 SQLAlchemy 对话，SQLAlchemy 用 `psycopg` 把 SQL 送到 PostgreSQL。**换数据库时，上层代码基本不动，换的是连接地址和驱动。**
+
+## 同一件事，四种写法
+
+目标：`id='python'` 的进度设为完成，发两次也只有一行。
+
+### 1. sqlite3（S1）
+
+```python
+import sqlite3
+
+conn = sqlite3.connect("notes.db")
+with conn:                      # 正常结束 commit，抛异常 rollback；不会关连接
+    conn.execute(
+        "insert into progress (id, done) values (?, ?) "
+        "on conflict(id) do update set done = excluded.done",
+        ("python", 1),
+    )
+conn.close()
+```
+
+占位符是 `?`，SQLite 没有布尔类型，用 0/1。
+
+### 2. psycopg（驱动本身，S2 里被 SQLAlchemy 包着）
+
+```python
+import psycopg
+
+with psycopg.connect("postgresql://notes:notes@localhost:5433/notes") as conn:
+    conn.execute(
+        "insert into progress (id, done) values (%s, %s) "
+        "on conflict (id) do update set done = excluded.done",
+        ("python", True),
+    )                           # with 正常结束 commit，并关闭连接
+```
+
+占位符变成 `%s`，布尔值直接传 `True`。同样是“值和 SQL 分开传”，所以同样不会被注入。
+
+### 3. SQLAlchemy（S2 的 `main.py` 在用）
+
+```python
+from sqlalchemy.dialects.postgresql import insert
+
+stmt = insert(Progress).values(id="python", done=True)
+stmt = stmt.on_conflict_do_update(index_elements=["id"], set_={"done": stmt.excluded.done})
+with session.begin():
+    session.execute(stmt)
+```
+
+不写 SQL 字符串，写 Python 对象；生成的 SQL 和上面几乎一样（第 3 关打开 `echo=True` 你亲眼看过）。`Progress` 来自 `models.py`，是表的 Python 描述。
+
+### 4. 连接地址的拆法
+
+```
+postgresql+psycopg://notes:notes@localhost:5433/notes
+└─数据库─┘ └─驱动──┘ └用户:密码┘ └─主机──┘└端口┘ └库名┘
+```
+
+- `sqlite:///notes.db`：三个斜杠后面是文件路径。
+- 在**容器里**，主机写服务名 `db`、端口 `5432`；在**你的 WSL 里**，写 `localhost`、`5433`（compose 把容器的 5432 映射到了本机 5433）。`compose.yaml` 里 `api` 用前者，`db.py` 的默认值用后者。
+- 密码放环境变量 `DATABASE_URL`，不要写进仓库。这里的 `notes:notes` 只是本机开发用。
+
+## SQLAlchemy 里几个词
+
+| 词 | 是什么 | 对应代码 |
+|---|---|---|
+| Engine | 连接池，一个进程一个 | `db.py` 的 `engine`；`pool_pre_ping=True` 让数据库重启后坏连接被换掉 |
+| Session | 一次请求用的工作区，攒着改动，提交时一起发 | `get_session()`，每个请求一个 |
+| `session.begin()` | 开事务：正常离开 COMMIT，异常 ROLLBACK | `create_checkin`：要么全成要么全不成 |
+| Model | 表的 Python 描述 | `models.py` |
+| `text()` | 直接写 SQL 字符串，并用 `:名字` 传值 | 偶尔用，见下面的坑 |
+
+## psql：进数据库看
+
+先进去：`docker compose exec db psql -U notes`（用过 ✓）。想直接执行一句再出来，加 `-c`。
+
+| 用过 | 命令 | 作用 |
+|---|---|---|
+| ✓ | `\dt` | 列出所有表 |
+| ✓ | `\d checkins` | 看一张表的列、类型、索引、约束 |
+|  | `\l` | 列出所有数据库（你会看到 `notes` 和测试用的 `notes_test`） |
+|  | `\c notes_test` | 切换到另一个库 |
+|  | `\x` | 切换竖排显示，列太多时好读 |
+|  | `\q` | 退出 |
+| ✓ | `select * from checkins;` | 普通 SQL，**要以分号结尾** |
+| ✓ | `EXPLAIN ANALYZE select ...;` | 看这条查询怎么执行、花了多久（你比较过有无索引：0.200 ms 和 24.078 ms） |
+| ✓ | `INSERT ... generate_series(...)` | 批量造数据 |
+
+反斜杠开头的是 psql 自己的命令，不是 SQL，不用分号。
+
+## Alembic：改表结构
+
+在 `api` 容器里跑：`docker compose exec api alembic ...`
+
+| 用过 | 命令 | 作用 |
+|---|---|---|
+| ✓ | `alembic current` | 现在是哪一版 |
+| ✓ | `alembic history` | 所有版本 |
+| ✓ | `alembic upgrade head` | 升到最新 |
+| ✓ | `alembic downgrade 0001` | 退到指定版本 |
+| ✓ | `alembic upgrade 0001:0002 --sql` | 只打印 SQL，不执行 |
+|  | `alembic revision -m "说明"` | 新建一个空的迁移文件，自己写 `upgrade()` 和 `downgrade()` |
+|  | `alembic revision --autogenerate -m "说明"` | 对比 `models.py` 和数据库，自动生成迁移草稿，**一定要人工检查** |
+
+不要运行 `alembic downgrade base`：它把所有表连同数据删掉。
+
+## 几个容易踩的坑
+
+| 坑 | 现象 | 原因和做法 |
+|---|---|---|
+| `text()` 里写 `:x::int` | `syntax error at or near ":"` | `::` 是 PostgreSQL 的类型转换，`:x` 是 SQLAlchemy 的参数，冲突了。写成 `cast(:x as int)`。我在 PostgreSQL 上复现并验证过 |
+| 忘记提交 | 代码没报错，数据没写进去 | 不在 `with session.begin()` 或 `with conn` 里写入，事务没提交，连接关了就撤销 |
+| 以为改了 `models.py` 表就变了 | 查询报没有这一列 | 模型只是描述，表要靠迁移改 |
+| 连不上，主机写错 | `connection refused` / 找不到主机 `db` | 容器里用 `db:5432`，WSL 里用 `localhost:5433` |
+| SQLite 和 PostgreSQL 的差别 | 同一句 SQL 换库就报错 | 占位符（`?` 对 `%s`）、布尔类型、`CURRENT_TIMESTAMP` 有无时区等，换库时逐个核对 |
+| 测试清了开发数据 | 数据没了 | 测试用单独的库 `notes_test`，`conftest.py` 里库名不以 `_test` 结尾就拒绝运行 |
+
+## 验证记录
+
+- 上面 sqlite3、psycopg 两段代码，以及 `cast(:x as int)` 的写法，我在沙箱的 SQLite 和 PostgreSQL 16 上实跑过，发两次都只有一行。
+- SQLAlchemy 那段就是 `main.py` 里的写法，17 个测试覆盖。
+- psql 和 Alembic 的 ✓ 依据你贴过的输出和做完的关卡。`\l`、`\c`、`\x`、`alembic revision` 没标，因为没有你用过的证据。
+- 本机没有 `sqlite3` 命令行工具，页里没有写它的用法；你在 WSL 里需要时 `sudo apt install sqlite3`，用 `sqlite3 notes.db` 进去，`.tables`、`.schema` 是它的 `\dt`、`\d`，这一条我没有实测。
+
+## 自测
+
+<Ask q="SQLAlchemy、psycopg、PostgreSQL 各负责什么？">PostgreSQL 存数据、执行 SQL；psycopg 是 Python 和它之间收发数据的驱动；SQLAlchemy 在驱动之上，管连接池、Session、事务，并把 Python 写法生成 SQL。</Ask>
+<Ask q="为什么 `with session.begin()` 里出错，前面的写入也没了？">它是一个事务。正常离开 COMMIT，抛异常 ROLLBACK，几步写入要么全生效要么全撤销。</Ask>
+<Ask q="在容器里和在 WSL 里，数据库地址为什么不一样？">容器之间用服务名 `db` 和容器内端口 5432；你的 WSL 通过 compose 映射出来的本机端口 5433 访问。</Ask>
+<Ask q="改了 `models.py` 之后表为什么没变？">模型只描述，表结构由迁移改。要写一条 Alembic 迁移再 `upgrade head`。</Ask>
