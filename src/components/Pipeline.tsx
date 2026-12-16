@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../lang'
+import { PUBLIC } from '../theme'
 import data from '../pipeline.json'
 
 type Row = { track: string; stage: string; status: string; n: number }
 const rows = data.rows as Row[]
-const STAGES = ['applied', 'replied', 'interview', 'offer']
+const STAGES = ['contacted', 'applied', 'replied', 'interview', 'offer']
 const STATUSES = ['open', 'rejected', 'withdrawn', 'offer']
 const L: Record<string, { zh: string; en: string }> = {
-  applied: { zh: '已投递', en: 'Applied' }, replied: { zh: '有回应', en: 'Replied' },
+  contacted: { zh: '已打招呼', en: 'Contacted' }, applied: { zh: '已投简历', en: 'Applied' }, replied: { zh: '有回应', en: 'Replied' },
   interview: { zh: '面试', en: 'Interview' }, offer: { zh: 'Offer', en: 'Offer' },
   open: { zh: '进行中', en: 'In progress' }, rejected: { zh: '未通过', en: 'Closed' },
   withdrawn: { zh: '已撤回', en: 'Withdrawn' },
@@ -82,8 +83,8 @@ export function Pipeline() {
   const H = narrow ? 300 : 340
   const { nodes, links, scale } = layout(sel, w, H - 20, lang)
   const x = (c: number) => padL + (c * (w - padL - padR - nodeW)) / 2
-  const responded = rows.filter(r => r.stage !== 'applied').reduce((a, r) => a + r.n, 0)
-  const waiting = rows.filter(r => r.stage === 'applied' && r.status === 'open').reduce((a, r) => a + r.n, 0)
+  const responded = rows.filter(r => !['contacted', 'applied'].includes(r.stage)).reduce((a, r) => a + r.n, 0)
+  const waiting = rows.filter(r => ['contacted', 'applied'].includes(r.stage) && r.status === 'open').reduce((a, r) => a + r.n, 0)
 
   if (!total) return (
     <div className="pl">
@@ -95,7 +96,7 @@ export function Pipeline() {
     <div className="pl">
       <h1>{zh ? '投递进展' : 'Application pipeline'}</h1>
       <p className="lead">
-        {zh ? `共投出 ${total} 份，其中 ${waiting} 份在等回复，${responded} 份已有回应。` : `${total} sent, ${waiting} waiting for a reply, ${responded} with a response.`}
+        {zh ? `共 ${total} 份，其中 ${waiting} 份在等回复，${responded} 份已有回应。` : `${total} in total, ${waiting} waiting for a reply, ${responded} with a response.`}
         {data.updated && <span className="mono"> {zh ? '更新于' : 'Updated'} {data.updated}</span>}
       </p>
       <div className="chips" role="group" aria-label={zh ? '按岗位方向筛选' : 'Filter by role'}>
@@ -128,6 +129,7 @@ export function Pipeline() {
         <thead><tr><th>{zh ? '岗位方向' : 'Role'}</th>{STAGES.map(s => <th key={s}>{L[s][lang]}</th>)}</tr></thead>
         <tbody>{tracks.map(t => <tr key={t}><td>{t}</td>{STAGES.map(s => <td key={s} className="mono">{rows.filter(r => r.track === t && r.stage === s).reduce((a, r) => a + r.n, 0) || '·'}</td>)}</tr>)}</tbody>
       </table></div>
+      {!PUBLIC && (data as { excluded?: number }).excluded ? <p className="meta">{zh ? `另有 ${(data as { excluded?: number }).excluded} 份低质量外包没有计入。` : `${(data as { excluded?: number }).excluded} low-quality outsourcing leads are not counted.`}</p> : null}
       <p className="meta">{zh ? '每份投递只算到过的最远一步。宽度表示份数。' : 'Each application counts at the furthest step it reached. Width shows how many.'}</p>
     </div>
   )

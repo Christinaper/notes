@@ -1,8 +1,19 @@
-# 复制成 applications.csv 再改。每行一次投递。company 和 note 只留在这里，不会进入网站。
-# stage 填到过的最远一步: applied(已投递)/ replied(有回应)/ interview(面试)/ offer
-# closed 填: open(还在进行)/ rejected(未通过)/ withdrawn(我撤回); stage 是 offer 时不用填
-date,track,company,channel,stage,closed,note
-2026-12-12,AI Agent,示例公司A,Boss,applied,open,
-2026-12-12,AI Agent,示例公司B,LinkedIn,applied,open,
-2026-12-12,Full-stack,示例公司C,Wellfound,applied,open,
-2026-12-13,Content,示例公司D,邮件,applied,open,
+# 投递记录。复制成 applications.csv 再改（里面的内容不会进入网站，网站只拿汇总后的数量）。
+# 一行可以代表很多次投递：n 填份数。海投时按「岗位方向 + 平台 + 进展」合并成一行就行，公司名留空。
+# 只有走到后面的流程（有回应以后）才值得单独写一行并填 company。
+#
+# stage（到过的最远一步）：
+#   contacted  已打招呼，等对方回应（有的平台要对方先回应，才能投简历）
+#   applied    已投简历
+#   replied    有回应（已读、回复、约沟通）
+#   interview  面试中或面试过
+#   offer
+# closed：open 还在进行 / rejected 未通过 / withdrawn 我撤回。stage 是 offer 时不用填。
+# tag：lowq 表示低质量外包。这类不计入正常数据，只在私有页里显示"已排除多少份"。其余留空。
+# 字段里不要写逗号。
+date,track,channel,company,stage,closed,tag,n,note
+2026-12-12,AI Agent,Boss,,contacted,open,,8,
+2026-12-12,AI Agent,LinkedIn,,applied,open,,5,
+2026-12-12,Full-stack,Wellfound,,applied,open,,4,
+2026-12-13,Content,邮件,,applied,open,,3,
+2026-12-14,AI Agent,Boss,,applied,open,lowq,6,外包

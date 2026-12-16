@@ -1,32 +1,46 @@
-// 把 data/applications.csv（私有，含公司名）汇总成 src/pipeline.json（只有数量，不含公司名）
-// 用法：node scripts/pipeline.mjs [--public]    加 --public 才会让公开站出现这一页
+// 把 data/applications.csv（私有）汇总成 src/pipeline.json（只有数量，没有公司名）
+// 用法：node scripts/pipeline.mjs [--public|--private]
+//   --public  让公开站也显示“投递进展”这一页；--private 关掉；都不写就保持上次的设置
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
-const src = existsSync('data/applications.csv') ? 'data/applications.csv' : 'data/applications.example.csv'
-const lines = readFileSync(src, 'utf8').split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'))
-const head = lines[0].split(',').map(s => s.trim())
-const idx = k => head.indexOf(k)
-const STAGES = ['applied', 'replied', 'interview', 'offer']
-const CLOSED = ['open', 'rejected', 'withdrawn']
-const agg = new Map()
-let latest = '', bad = 0
-for (const line of lines.slice(1)) {
-  const c = line.split(',').map(s => s.trim())
-  const track = c[idx('track')], stage = c[idx('stage')]
-  let closed = c[idx('closed')] || 'open'
-  if (stage === 'offer') closed = 'open'
-  if (!track || !STAGES.includes(stage) || !CLOSED.includes(closed)) { bad++; console.warn('跳过这一行：', line); continue }
-  const status = stage === 'offer' ? 'offer' : closed
-  const k = [track, stage, status].join('|')
-  agg.set(k, (agg.get(k) ?? 0) + 1)
-  const d = c[idx('date')] ?? ''
-  if (d > latest) latest = d
+export const STAGES = ['contacted', 'applied', 'replied', 'interview', 'offer']
+export const CLOSED = ['open', 'rejected', 'withdrawn']
+
+export function readRows(file) {
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'))
+  const head = lines[0].split(',').map(s => s.trim())
+  const rows = [], bad = []
+  for (const line of lines.slice(1)) {
+    const c = line.split(',').map(s => s.trim())
+    const r = Object.fromEntries(head.map((k, i) => [k, c[i] ?? '']))
+    r.n = r.n === '' ? 1 : Number(r.n)
+    if (r.stage === 'offer') r.closed = 'open'
+    if (!r.closed) r.closed = 'open'
+    if (!r.track || !STAGES.includes(r.stage) || !CLOSED.includes(r.closed) || !Number.isInteger(r.n) || r.n < 1) bad.push(line)
+    else rows.push(r)
+  }
+  return { head, rows, bad }
 }
-const isPublic = process.argv.includes('--public')
-const out = {
-  public: isPublic || (existsSync('src/pipeline.json') && JSON.parse(readFileSync('src/pipeline.json', 'utf8')).public === true && !process.argv.includes('--private')),
-  updated: latest,
-  rows: [...agg].map(([k, n]) => { const [track, stage, status] = k.split('|'); return { track, stage, status, n } }),
+
+if (process.argv[1].endsWith('pipeline.mjs')) {
+  const src = existsSync('data/applications.csv') ? 'data/applications.csv' : 'data/applications.example.csv'
+  const { rows, bad } = readRows(src)
+  bad.forEach(l => console.warn('跳过这一行：', l))
+  const agg = new Map()
+  let excluded = 0, latest = ''
+  for (const r of rows) {
+    if (r.date > latest) latest = r.date
+    if (r.tag === 'lowq') { excluded += r.n; continue }       // 低质量外包：不计入
+    const status = r.stage === 'offer' ? 'offer' : r.closed
+    const k = [r.track, r.stage, status].join('|')
+    agg.set(k, (agg.get(k) ?? 0) + r.n)
+  }
+  const prev = existsSync('src/pipeline.json') ? JSON.parse(readFileSync('src/pipeline.json', 'utf8')) : {}
+  const pub = process.argv.includes('--public') ? true : process.argv.includes('--private') ? false : prev.public === true
+  const out = {
+    public: pub, updated: latest, excluded,
+    rows: [...agg].map(([k, n]) => { const [track, stage, status] = k.split('|'); return { track, stage, status, n } }),
+  }
+  writeFileSync('src/pipeline.json', JSON.stringify(out, null, 2) + '\n')
+  console.log(`来源 ${src}：计入 ${out.rows.reduce((a, r) => a + r.n, 0)} 份，排除 ${excluded} 份低质量；${bad.length} 行被跳过；公开站${pub ? '会' : '不会'}显示这一页`)
 }
-writeFileSync('src/pipeline.json', JSON.stringify(out, null, 2) + '\n')
-console.log(`来源 ${src}：${out.rows.reduce((a, r) => a + r.n, 0)} 次投递，${bad} 行被跳过；公开站${out.public ? '会' : '不会'}显示这一页`)

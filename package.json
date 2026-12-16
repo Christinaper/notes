@@ -9,7 +9,8 @@
     "build:public": "npm run check:public && tsc --noEmit && VITE_SITE=public vite build",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "pipeline": "node scripts/pipeline.mjs"
+    "pipeline": "node scripts/pipeline.mjs",
+    "app": "node scripts/apply.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
