@@ -1,6 +1,6 @@
 """密码哈希、令牌、以及“这个请求是谁”。
 
-没有新增依赖：哈希用标准库的 scrypt，令牌用 secrets。
+没有新增依赖：哈希用标准库的 scrypt, 令牌用 secrets。
 """
 import base64
 import hashlib
@@ -24,7 +24,7 @@ _N, _R, _P = 2**14, 8, 1
 
 
 def hash_password(password: str) -> str:
-    """格式：scrypt$N$r$p$盐$哈希。参数写在里面，以后调高了旧密码仍能验证。"""
+    """格式: scrypt$N$r$p$盐$哈希。参数写在里面，以后调高了旧密码仍能验证。"""
     salt = os.urandom(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P)
     b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731

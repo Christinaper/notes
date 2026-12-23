@@ -1,0 +1,183 @@
+---
+section: Build
+id: build-s3
+order: 3
+title: S3 拆解：同一个请求，多了“你是谁”
+short: S2 和 S3 并排走一遍，附登录、越权、事务冲突的现场
+wide: true
+---
+
+import s2 from './code/s2_main.py?raw'
+import m3 from './code/s3_main.py?raw'
+import a3 from './code/s3_auth.py?raw'
+import mg from './code/s3_0004.py?raw'
+
+> 这一页只讲 S3 比 S2 **多出来的东西**：`PUT /progress/python` 这个请求，在 S2 里直接写库，在 S3 里先要回答“你是谁”，再只写你自己的那一份。右边的代码跟着时序图跳转，下面方框里的 SQL 和报错都是我在 PostgreSQL 16 上实际跑出来的。
+
+<Problem>看懂这一页，要能回答三个问题：<strong>请求怎么知道你是谁，密码和令牌在库里长什么样，哪一行保证“别人的数据访问不到”</strong>。再加一个你碰到的：为什么 `current_session` 里非要有一句 `session.commit()`。</Problem>
+
+## 同一个请求：S2 和 S3
+
+S2 只有一步写库。S3 把它拆成两段：依赖 `current_session` 先查出你是谁，路由函数再用这个身份去写。切换上面的标签看三份。
+
+<Flow
+  actors={['客户端', '依赖 current_session', '路由函数', 'PostgreSQL']}
+  scenarios={[
+    { name: 'S2：直接写', file: 's2_main.py', code: s2, steps: [
+      { from: 0, to: 2, label: 'PUT /progress/python', payload: '{"done": true}', at: [29, 30], note: '请求直接进路由函数，没有任何人问“你是谁”。', evidence: 'PUT /progress/python\n{"done": true}' },
+      { from: 2, to: 3, label: 'INSERT … ON CONFLICT (id)', payload: "('python', true)", at: [33, 36], note: '主键只有 id，整张表是一个人的。', evidence: 'INSERT INTO progress (id, done) VALUES (...)\nON CONFLICT (id) DO UPDATE SET done = excluded.done', kind: 'ok' },
+      { from: 2, to: 0, label: '200', payload: '{id, done}', at: [37, 37], kind: 'ok', note: '返回。' },
+    ] },
+    { name: 'S3 ① 先认人', file: 's3_auth.py', code: a3, steps: [
+      { from: 0, to: 1, label: 'PUT … + Authorization: Bearer <令牌>', payload: '令牌在请求头里', at: [75, 79], note: 'FastAPI 看到路由函数声明了 Depends(current_user)，先运行这条依赖链。HTTPBearer 负责从请求头里取出令牌。', evidence: 'PUT /progress/python\nAuthorization: Bearer Zk3…（43 个字符的随机串）\n{"done": true}' },
+      { from: 1, to: 3, label: 'SELECT users JOIN sessions', payload: 'token_hash = sha256(令牌)', at: [82, 88], note: '先把令牌算成 SHA-256，再用它查。库里存的就是这个哈希，所以能直接 WHERE 匹配。同一条语句里还检查了没过期。', evidence: 'SELECT users.id, users.username, ...\nFROM users JOIN sessions ON sessions.user_id = users.id\nWHERE sessions.token_hash = \'8d7aa38b…\' AND sessions.expires_at > now()' },
+      { from: 3, to: 1, label: '一行 User', payload: 'alice (id=1)', at: [88, 88], kind: 'ok', note: '查到了，就知道这个请求是 alice。查不到（令牌不存在、过期、被退出），下面 91 行统一返回 401。' },
+      { from: 1, to: 3, label: 'COMMIT', payload: '结束这个只读事务', at: [89, 89], kind: 'wait', note: '关键一行。这条 SELECT 让 Session 自动开了事务；不先结束，路由函数里的 with session.begin() 会报错（下面“出错现场”）。', evidence: 'BEGIN (implicit)\nSELECT …\nCOMMIT' },
+      { from: 1, to: 2, label: '把 user 交给路由', payload: 'user.id = 1', at: [92, 92], kind: 'ok', note: '返回 (User, 令牌哈希)。current_user 只取第一项，logout 要用第二项。' },
+    ] },
+    { name: 'S3 ② 只写自己的', file: 's3_main.py', code: m3, steps: [
+      { from: 2, to: 2, label: '拿到 user', payload: 'user: User = Depends(current_user)', at: [102, 106], note: 'S2 里这个函数没有 user 参数，S3 里多了一个。身份不是从请求体里读的，所以客户端没法自己声明“我是 bob”。' },
+      { from: 2, to: 3, label: 'INSERT … ON CONFLICT (user_id, id)', payload: "(1, 'python', true)", at: [108, 111], note: '主键从 (id) 变成 (user_id, id)：每个人各有一份 python。冲突的判断也按这一对来，所以不会改到别人的。', evidence: 'INSERT INTO progress (user_id, id, done)\nVALUES (1, \'python\', true)\nON CONFLICT (user_id, id) DO UPDATE SET done = excluded.done\nCOMMIT', kind: 'ok' },
+      { from: 2, to: 0, label: '200', payload: '{id, done}', at: [112, 112], kind: 'ok', note: '响应里没有 user_id，只有接口原来的两个字段。接口的形状没变，所以 S2 的 17 个测试原样能过。' },
+    ] },
+    { name: 'S3 没带令牌', file: 's3_auth.py', code: a3, steps: [
+      { from: 0, to: 1, label: 'PUT，没有 Authorization 头', at: [75, 79], note: '同一个接口，不带令牌。', evidence: 'PUT /progress/python\n{"done": true}' },
+      { from: 1, to: 0, label: '401', payload: 'WWW-Authenticate: Bearer', at: [80, 81], kind: 'fail', note: '依赖直接抛 401，路由函数一行都没执行，库也没碰。头里的 WWW-Authenticate 是 HTTP 规定的：告诉客户端该用 Bearer 方式。', evidence: 'HTTP 401  {"detail": "not authenticated"}\nwww-authenticate: Bearer' },
+    ] },
+  ]}
+/>
+
+## 登录：令牌是怎么来的
+
+令牌只在登录那一刻产生。下面三种结果都走同一个路由函数，注意后两种返回的东西一模一样。
+
+<Flow
+  actors={['客户端', '路由函数 login', 'PostgreSQL']}
+  scenarios={[
+    { name: '登录成功', file: 's3_main.py', code: m3, steps: [
+      { from: 0, to: 1, label: 'POST /auth/login', payload: '{"username","password"}', at: [64, 66], note: '请求体由 Credentials 校验：用户名格式、密码长度，并且把用户名转成小写。', evidence: 'POST /auth/login\n{"username": "alice", "password": "…"}' },
+      { from: 1, to: 2, label: 'SELECT users WHERE username', payload: 'alice', at: [66, 67], note: '按用户名取出那一行，里面有 password_hash。读完立刻 COMMIT，原因同 current_session。', evidence: 'SELECT users.id, users.username, users.password_hash, …\nFROM users WHERE users.username = \'alice\'\nCOMMIT' },
+      { from: 1, to: 1, label: 'verify_password', payload: 'scrypt 重新算一遍并比较', at: [70, 70], kind: 'wait', note: '把请求里的密码，用库里哈希记录的盐和参数重新算一次，再恒定时间比较。这一步故意慢，本机上整个登录约 0.07 秒。' },
+      { from: 1, to: 2, label: '清理过期会话，写入新会话', payload: 'sha256(令牌) 入库', at: [73, 77], note: '令牌是 secrets.token_urlsafe(32) 生成的随机串。库里写的是它的 SHA-256。', evidence: 'DELETE FROM sessions WHERE user_id = 1 AND expires_at < now()\nINSERT INTO sessions (token_hash, user_id, expires_at)\nVALUES (\'8d7aa38b…\', 1, \'2026-12-23 …+00\')\nCOMMIT', kind: 'ok' },
+      { from: 1, to: 0, label: '200 + 令牌', payload: '令牌只出现这一次', at: [78, 78], kind: 'ok', note: '原文令牌只在这个响应里出现，之后库里没有、日志里也不该有。丢了只能重新登录。' },
+    ] },
+    { name: '用户不存在', file: 's3_main.py', code: m3, steps: [
+      { from: 0, to: 1, label: 'POST /auth/login', payload: 'ghost', at: [64, 66], note: '一个不存在的用户名。', evidence: '{"username": "ghost", "password": "…"}' },
+      { from: 1, to: 2, label: 'SELECT … WHERE username', payload: 'ghost → 没有行', at: [66, 67], note: '查不到，user 是 None。', evidence: 'SELECT … WHERE users.username = \'ghost\'\n→ 0 行' },
+      { from: 1, to: 1, label: 'spend_time_like_a_check', payload: '拿一个现成的哈希算一次', at: [68, 69], kind: 'wait', note: '没有真实的哈希可验，就拿模块导入时算好的 _DUMMY 验一次，让耗时和“密码错”接近。_DUMMY 只在导入时算一次，请求时只做一次 scrypt。' },
+      { from: 1, to: 0, label: '401', payload: 'wrong username or password', at: [70, 72], kind: 'fail', note: '文字和“密码错”完全一样。', evidence: 'HTTP 401  {"detail": "wrong username or password"}\n用时 0.060 s' },
+    ] },
+    { name: '密码错', file: 's3_main.py', code: m3, steps: [
+      { from: 0, to: 1, label: 'POST /auth/login', payload: 'alice + 错误的密码', at: [64, 66], note: '用户存在，密码不对。', evidence: '{"username": "alice", "password": "nope nope nope"}' },
+      { from: 1, to: 1, label: 'verify_password → False', payload: '重新算 scrypt，比较失败', at: [70, 70], kind: 'wait', note: '和成功时一样要算一次 scrypt。' },
+      { from: 1, to: 0, label: '401', payload: 'wrong username or password', at: [70, 72], kind: 'fail', note: '和上一个场景是同一个响应。', evidence: 'HTTP 401  {"detail": "wrong username or password"}\n用时 0.059 s' },
+    ] },
+  ]}
+/>
+
+上面的 0.060 s 和 0.059 s 是我在进程内各测的**一次**，只能说明量级一致，不是严格的计时对比。
+
+## 越权：别人的条目，对你来说不存在
+
+这是 S3 的验收标准。bob 想在打卡里“完成” alice 的 `secret` 条目。
+
+<Flow
+  actors={['bob 的客户端', '路由函数', 'PostgreSQL']}
+  scenarios={[{ name: 'bob 完成 alice 的条目', file: 's3_main.py', code: m3, steps: [
+    { from: 0, to: 1, label: 'POST /checkins', payload: 'completed: ["secret"]', at: [115, 120], note: '令牌属于 bob（user.id = 2）。先经过 current_session，这里省略。', evidence: 'POST /checkins  (bob 的令牌)\n{"energy": 3, "note": "x", "completed": ["secret"]}' },
+    { from: 1, to: 2, label: 'INSERT checkins', payload: 'user_id = 2', at: [121, 124], note: '打卡先写进去，但事务还没提交。', evidence: 'BEGIN (implicit)\nINSERT INTO checkins (user_id, energy, note)\nVALUES (2, 3, \'x\') RETURNING id, created_at' },
+    { from: 1, to: 2, label: 'UPDATE progress WHERE user_id=2 AND id=\'secret\'', payload: '0 行被更新', at: [127, 132], kind: 'wait', note: '归属条件在 WHERE 里：bob 名下没有 secret，所以更新到 0 行。alice 的 secret 一行都没被碰。', evidence: 'UPDATE progress SET done = true\nWHERE progress.user_id = 2 AND progress.id = \'secret\'\nRETURNING progress.id\n→ 0 行' },
+    { from: 1, to: 2, label: 'ROLLBACK', payload: '连刚写的打卡也撤销', at: [133, 134], kind: 'fail', note: 'found 是 None，抛 404，with 块因异常 ROLLBACK，第一步的 INSERT 一起撤销。', evidence: 'ROLLBACK' },
+    { from: 1, to: 0, label: '404', payload: 'progress item not found: secret', at: [134, 134], kind: 'fail', note: '用 404 而不是 403：403 等于承认“它存在，只是你不能碰”。归属写在查询条件里，不是查出来再比较，所以不存在漏掉比较的那一步。', evidence: 'HTTP 404  {"detail": "progress item not found: secret"}' },
+  ] }]}
+/>
+
+## 出错现场：去掉 session.commit()
+
+`current_session` 里那句 `session.commit()` 看着多余，因为它前面只是一条 SELECT。我把它删掉，真的跑了一次。
+
+<Flow
+  actors={['客户端', '依赖 + 路由', 'PostgreSQL']}
+  scenarios={[{ name: '删掉 auth.py 第 89 行', file: 's3_main.py', code: m3, steps: [
+    { from: 0, to: 1, label: 'PUT /progress/x + 有效令牌', payload: '令牌没有问题', at: [101, 106], note: '请求本身没有问题，令牌是有效的。', evidence: 'PUT /progress/x  Authorization: Bearer <有效令牌>' },
+    { from: 1, to: 2, label: 'SELECT（认人）', payload: 'Session 自动开始事务', at: [102, 106], kind: 'wait', note: 'SQLAlchemy 的 Session 在第一次执行语句时自动开始一个事务（autobegin）。没有 COMMIT，这个事务一直开着，带着路由函数继续往下走。', evidence: 'BEGIN (implicit)\nSELECT users.* FROM users JOIN sessions …' },
+    { from: 1, to: 1, label: 'with session.begin()', payload: '要在已经开着的事务里再开一个', at: [110, 110], kind: 'fail', note: 'Session.begin() 的意思是“从没有事务的状态开始一个”，已经有事务就不允许。', evidence: 'sqlalchemy.exc.InvalidRequestError:\n  A transaction is already begun on this Session.' },
+    { from: 1, to: 0, label: '500', payload: 'Internal Server Error', at: [110, 110], kind: 'fail', note: '所有写接口（PUT、POST）都会这样，哪怕令牌、请求体都对。', evidence: 'HTTP 500 Internal Server Error' },
+    { from: 0, to: 1, label: 'GET /progress（对照）', payload: '读接口照常', at: [96, 98], kind: 'ok', note: '读接口只有 session.scalars(...)，没有 with session.begin()，所以不冲突。症状是“只有写坏了、读都好的”，很容易查错方向。', evidence: 'GET /progress → 200' },
+  ] }]}
+/>
+
+我删掉这句再跑 `tests/test_api.py`，得到的就是这个错误。`login` 里（第 67 行）有同样的一句，原因相同。
+
+## 代码走读：auth.py
+
+<Walk code={a3} steps={[
+  { at: [23, 23], title: '参数', note: 'scrypt 的三个参数：N（计算和内存代价）、r、p。N=2**14 约占 16MB 内存、几十毫秒。故意慢：攻击者每猜一个密码也要花这么久。' },
+  { at: [26, 31], title: 'hash_password：每次随机盐', note: '盐是 16 个随机字节，所以同一个密码两次的哈希不同（有测试 test_password_hash_is_salted_and_verifies）。结果把参数、盐、哈希拼成一个字符串存起来，以后调高参数，旧密码仍能验证。' },
+  { at: [34, 46], title: 'verify_password', note: '从存的字符串里取出参数和盐，重新算一遍，再用 hmac.compare_digest 比较，不会因为前几位对了就更快返回。格式不对（比如 legacy 用户的 "!"）一律返回 False，登不进去。' },
+  { at: [49, 53], title: '_DUMMY：给“用户不存在”垫时间', note: '模块导入时算一次，存在内存里。请求里 spend_time_like_a_check 只做一次验证，工作量和真实用户的一次验证相同。' },
+  { at: [56, 66], title: '令牌：随机，库里只存哈希', note: '令牌是 32 字节随机数，256 位，猜不出来，所以用快的 SHA-256 就够；SHA-256 是确定性的，才能直接 WHERE token_hash = … 查。密码熵低，要用慢的加盐哈希，因此没法直接查，只能先按用户名找行再验证。' },
+  { at: [68, 73], title: 'HTTPBearer(auto_error=False)', note: '负责从 Authorization 头里取令牌，还让 /docs 里出现 Authorize 按钮。auto_error=False：缺头时不由它报错，由 current_session 统一返回 401。' },
+  { at: [75, 92], title: 'current_session：认人', note: '用令牌的哈希去 sessions 里查，同一条语句检查没过期。没有、过期、被退出，都是同一个 401。第 89 行的 commit 的原因见上一节。' },
+  { at: [95, 96], title: 'current_user：路由要的只是用户', note: '路由函数声明 Depends(current_user)，FastAPI 先运行 current_session 再运行它。' },
+]} />
+
+## 表和迁移：旧数据怎么办
+
+S2 的表里已经有数据，没有“主人”。加 `user_id NOT NULL` 之前必须先决定这些数据归谁。
+
+<Walk code={mg} steps={[
+  { at: [36, 37], title: '先加可空的列', note: '直接加 NOT NULL 会因为已有的行没有值而失败，所以先让它可以为空。' },
+  { at: [38, 41], title: '有旧数据才建 legacy', note: '占位用户的密码哈希是 "!"，verify_password 永远返回 False，没人能登录。两张表都是空的就不建（有测试）。' },
+  { at: [42, 43], title: '旧数据归给 legacy', note: '一条 UPDATE 把所有旧行指向它。数据没丢，也没有“无主”的行。' },
+  { at: [44, 47], title: '再改成 NOT NULL，加外键', note: '到这一步每行都有值了。ON DELETE CASCADE：删用户时，他的进度和打卡一起删。' },
+  { at: [49, 50], title: '主键换成 (user_id, id)', note: '不同用户可以有同名条目。这是“别人的数据访问不到”在表结构上的一半，另一半是每条查询都带 user_id。' },
+  { at: [52, 53], title: '索引换成带 user_id 的', note: '打卡列表现在永远是“某个用户的、按时间倒序”，索引把 user_id 放在最前面。' },
+]} />
+
+## S2 到 S3：改了哪些，没改哪些
+
+| | S2 | S3 |
+|---|---|---|
+| 接口形状 | `/progress`、`/checkins`、`/status` | **不变**，所以 S2 的 17 个测试原样通过 |
+| 谁能访问 | 任何人 | 要带 `Authorization: Bearer`；`/health` 和注册、登录除外 |
+| 主键 | `progress(id)` | `progress(user_id, id)` |
+| 每条查询 | 没有归属条件 | 都带 `user_id`，写在 `WHERE` 里 |
+| 密码 | 没有 | scrypt 加盐哈希 |
+| 登录状态 | 没有 | `sessions` 表，存令牌的 SHA-256，7 天过期，退出即作废 |
+| 事务 | 路由里 `with session.begin()` | 同上，另有两处读完立刻 `commit()` |
+| 客户端 | curl | curl 和 `cli.py` |
+
+### 命令行和网页登录，后端有区别吗
+
+后端分不出来，两者都是带着 `Authorization` 头的 HTTP 请求。区别在客户端怎么保管令牌：
+
+| | 命令行 | 网页 |
+|---|---|---|
+| 令牌放哪 | 本地文件，权限 600 | cookie 或页面内存 |
+| 主要风险 | 本机其他人读到文件 | cookie：CSRF，要 `HttpOnly`、`SameSite`；JS 能读的地方：XSS 偷令牌 |
+| 后端要改吗 | 不用 | 用 cookie 的话要改成从 cookie 读令牌，并加 CSRF 防护 |
+
+## 还没做的
+
+登录限速（现在可以无限次试密码）、HTTPS、改密码和找回、注册开关只是一个环境变量。公网部署前要补，已写在 `backend-s3/README.md`。
+
+## 我验证过的
+
+- `backend-s3` 的 44 个测试在沙箱的 PostgreSQL 16 上全部通过，其中前 17 个是 S2 的原测试。
+- 五处故意改坏，每处都有对应测试变红：列表漏掉用户过滤、打卡漏掉归属检查、不检查过期、退出不作废、登录错误信息不一致。
+- 真实 uvicorn 上走过命令行流程和 curl 的越权步骤；上面的 SQL、响应和 `InvalidRequestError` 都是进程内实际跑出的输出。
+- 你的机器上：只确认了第 3 关的输出（`password_hash` 以 `scrypt$16384$8$1$` 开头，`sessions` 里只有令牌的哈希）；44 个测试在你机器上的结果我还没有看到。
+- 没验证：`docker compose` 的命令、并发注册同一个用户名、登录耗时的严格对比（只测了单次）。
+
+## 自测
+
+<Ask q="数据库里存的是什么？为什么不存原文？">密码存加盐的 scrypt 哈希，令牌存 SHA-256。不存原文是为了库泄露时攻击者拿不到明文密码，也拿不到能直接用的令牌。密码熵低，所以用故意慢的 scrypt；令牌是 256 位随机数，用快的 SHA-256 就够，而且它是确定性的，可以直接按哈希查。</Ask>
+<Ask q="为什么 bob 取 alice 的条目是 404，不是 403？">403 等于承认“它存在，只是你不能碰”。归属条件写在查询的 WHERE 里，bob 名下本来就没有那一条，对他来说它不存在。</Ask>
+<Ask q="为什么“用户不存在”和“密码错”要一样的响应和接近的耗时？">防止通过响应内容或时间差判断哪些用户名存在。不存在时用 _DUMMY 做一次同样工作量的 scrypt；_DUMMY 在模块导入时算一次，请求时不再重算。</Ask>
+<Ask q="current_session 里为什么要 session.commit()？">SELECT 会让 Session 自动开始事务，路由里的 `with session.begin()` 不能在已有事务里再开一个，会报 InvalidRequestError。读完身份就 commit 结束这个只读事务。`expire_on_commit=False` 保证提交之后 user 对象还能直接用。</Ask>
+<Ask q="命令行和网页登录，后端有什么区别？">没有，都是带 Bearer 令牌的 HTTP 请求。区别在客户端保管令牌的方式和由此带来的风险（本地文件 vs cookie 的 CSRF、页面里的 XSS）。</Ask>
+
+## 掌握标记
+
+等你能不看页面回答开头三个问题（请求怎么知道你是谁、库里存的是什么、哪一行保证别人访问不到），再在侧边栏把它标成已掌握。

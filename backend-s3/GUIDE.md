@@ -58,21 +58,23 @@ docker compose exec db psql -U notes -c "select username, left(password_hash, 30
 
 ## 第 4 关：越权，证明别人看不到
 
-不用命令行，直接 curl 两个用户：
+不用命令行，直接 curl 两个新用户（不要用第 2 关注册的 alice，它的密码是你自己输的）：
 
 ```bash
-B=http://127.0.0.1:8000; H='content-type: application/json'
-for u in alice bob; do curl -s -X POST $B/auth/register -H "$H" -d "{\"username\":\"$u\",\"password\":\"correct horse battery\"}"; done
-TA=$(curl -s -X POST $B/auth/login -H "$H" -d '{"username":"alice","password":"correct horse battery"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
-TB=$(curl -s -X POST $B/auth/login -H "$H" -d '{"username":"bob","password":"correct horse battery"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
-curl -s -X PUT $B/progress/secret -H "$H" -H "Authorization: Bearer $TA" -d '{"done": false}'
-curl -s $B/progress -H "Authorization: Bearer $TB"                     # 预期 []
+B=http://127.0.0.1:8000; H='content-type: application/json'; P='correct horse battery'
+for u in demo_a demo_b; do curl -s -X POST $B/auth/register -H "$H" -d "{\"username\":\"$u\",\"password\":\"$P\"}"; echo; done
+tok() { curl -s -X POST $B/auth/login -H "$H" -d "{\"username\":\"$1\",\"password\":\"$P\"}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])'; }
+TA=$(tok demo_a); TB=$(tok demo_b)
+curl -s -X PUT $B/progress/secret -H "$H" -H "Authorization: Bearer $TA" -d '{"done": false}'; echo
+curl -s $B/progress -H "Authorization: Bearer $TB"; echo                      # 预期 []
 curl -s -i -X POST $B/checkins -H "$H" -H "Authorization: Bearer $TB" \
-  -d '{"energy":3,"note":"x","completed":["secret"]}' | head -1        # 预期 404
-curl -s $B/progress -H "Authorization: Bearer $TA"                     # alice 的还在
+  -d '{"energy":3,"note":"x","completed":["secret"]}' | head -1             # 预期 404
+curl -s $B/progress -H "Authorization: Bearer $TA"; echo                      # demo_a 的还在
 ```
 
-**说明了什么**：对 bob 来说 alice 的条目“不存在”（404，不是 403），因为 403 等于告诉他“它存在，但你不能碰”。
+登录失败时响应里没有 `token`，脚本会报 `KeyError: 'token'`；用 `curl -s -i` 看一眼状态码（401 是密码不对）。
+
+**说明了什么**：对 demo_b 来说 demo_a 的条目“不存在”（404，不是 403），因为 403 等于告诉他“它存在，但你不能碰”。
 
 ## 第 5 关：故意弄坏，看测试会不会红
 
